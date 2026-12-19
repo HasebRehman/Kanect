@@ -246,3 +246,27 @@ Official provider guides (checked December 2026):
 - ChatGPT: https://developers.openai.com/api/docs/guides/custom-mcp-server
 - Claude: https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
 - Gemini: https://developers.google.com/connected-apps/mcp/dev-mode/usage
+
+## Guided AI setup
+
+`/connect-ai` now shows a three-step wizard: choose an AI, connect Kanect, and try
+a first message. Only the selected provider's guide is shown. Provider buttons
+open official websites; they do not claim to install a custom app automatically.
+The manual link flow remains until an approved/shared install link is available.
+OAuth/DCR troubleshooting lives in expandable help.
+
+The same-origin `/api/ai-connections/status` endpoint verifies the signed-in user
+and returns only their account email, Gmail status, and their active AI grant
+metadata for this deployment's MCP resource. It never returns tokens, secrets,
+authorization requests, or other users' data. Responses are private/no-store.
+The wizard refreshes when the tab regains focus and while waiting for permission;
+only a real server-side grant enables the next step. Provider names are inferred
+from user-approved client names for display, not used as an authentication check.
+
+Missing Gmail is shown before the user opens AI setup. Sign-in and Gmail connect
+can return to the wizard, retaining the selected AI through a small allowlist of
+local return URLs. Other return destinations are rejected. A first-message copy
+button and manual-copy fallback avoid writing prompts or URLs by hand. The
+optional Gmail check calls the existing read-only `list_labels` tool only when
+clicked; it does not claim to send a message to or test the external AI provider.
+No new environment variable, migration, AI API key, or external service is needed.

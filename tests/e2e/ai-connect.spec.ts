@@ -1,12 +1,17 @@
 import {test,expect} from '@playwright/test';
-test('AI setup shows the shared URL, provider guides and local deployment notice',async({page})=>{
+test('AI wizard shows choices and keeps local preview clearly labelled',async({page})=>{
+ await page.route('**/api/ai-connections/status',route=>route.fulfill({json:{signedIn:false,email:null,gmail:'missing',connections:[],available:true}}));
  await page.goto('/connect-ai');
- await expect(page.getByRole('heading',{name:'Your mail. Your favorite AI.'})).toBeVisible();
- await expect(page.getByRole('textbox',{name:'Your AI connection URL'})).toHaveValue('http://localhost:3000/api/mcp');
- for(const name of ['ChatGPT','Claude','Gemini']) await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
- await expect(page.getByText('Local testing only.',{exact:false})).toBeVisible();
- await expect(page.getByRole('link',{name:'Sign in',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Connect your favorite AI.'})).toBeVisible();
+ for(const name of ['ChatGPT','Claude','Gemini']) await expect(page.getByRole('button',{name:new RegExp(name)}).first()).toBeVisible();
+ await expect(page.getByRole('button',{name:'Continue',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:/ChatGPT Bring/}).click();
+ await page.getByRole('button',{name:'Continue with ChatGPT'}).click();
+ await expect(page.getByText('This is a local preview.',{exact:false})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Sign in with Google'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Copy link',exact:true})).toBeDisabled();
 });
+
 test('invalid authorization requests do not redirect to unregistered destinations',async({page})=>{
  await page.goto('/oauth/consent?request=invalid');
  await expect(page.getByRole('heading',{name:'Connection could not start'})).toBeVisible();
@@ -16,6 +21,12 @@ test('invalid authorization requests do not redirect to unregistered destination
 test('MCP exposes OAuth discovery and rejects unauthenticated tool calls',async({request})=>{
  const invalidAuthorization=await request.get('/authorize?request=invalid',{maxRedirects:0});
  expect(invalidAuthorization.status()).toBe(400);
+ const status=await request.get('/api/ai-connections/status');
+ expect(status.status()).toBe(200);
+ expect((await status.json()).signedIn).toBe(false);
+ const resume=await request.get('/api/connect/google?return_to=/connect-ai',{maxRedirects:0});
+ expect(resume.status()).toBe(307);
+ expect(new URL(resume.headers().location).searchParams.get('return_to')).toBe('/connect-ai');
  const metadata=await request.get('/.well-known/oauth-authorization-server');
  expect(metadata.status()).toBe(200);
  const auth=await metadata.json();expect(auth.code_challenge_methods_supported).toEqual(['S256']);
