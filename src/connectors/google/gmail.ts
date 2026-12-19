@@ -1,3 +1,4 @@
+import { todaySearch, validTimezone } from "./mail-time.ts";
 import { convert } from "html-to-text";
 import { z } from "zod";
 import type { gmail_v1 } from "googleapis/build/src/apis/gmail/v1.js";
@@ -6,7 +7,9 @@ export const searchInput = z.object({
   query: z.string().trim().min(1).max(1000).describe("Gmail search query, for example is:unread"),
   max_results: z.number().int().min(1).max(20).default(5),
   page_token: z.string().min(1).max(2048).optional(),
-}).strict();
+  period: z.literal("today").optional().describe("Use for the current calendar day in the supplied timezone."),
+  timezone: z.string().min(1).max(100).refine(validTimezone).optional().describe("IANA timezone, e.g. Asia/Karachi. Required with period=today."),
+}).strict().refine(args=>args.period!=="today"||!!args.timezone,{message:"Provide an IANA timezone for period=today."});
 export const readInput = z.object({ message_id: z.string().regex(/^[a-zA-Z0-9_-]{1,256}$/) }).strict();
 export const labelsInput = z.object({}).strict();
 
@@ -38,7 +41,7 @@ export function gmailTools(gmail: gmail_v1.Gmail) {
   return {
     async search_emails(input: z.infer<typeof searchInput>) {
       const args = searchInput.parse(input);
-      const { data } = await gmail.users.messages.list({ userId: "me", q: args.query, maxResults: args.max_results, pageToken: args.page_token });
+      const { data } = await gmail.users.messages.list({ userId: "me", q: args.period === "today" ? `(${args.query}) ${todaySearch(args.timezone!)}` : args.query, maxResults: args.max_results, pageToken: args.page_token, ...(/(?:^|[\s(])(?:in|label):(?:spam|trash|anywhere)\b/i.test(args.query) ? { includeSpamTrash: true } : {}) });
       const messages = await Promise.all((data.messages ?? []).map(async message => {
         const { data: details } = await gmail.users.messages.get({ userId: "me", id: message.id!, format: "metadata", metadataHeaders: ["Subject", "From", "Date"] });
         const result = formatMessage(details);

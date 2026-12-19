@@ -1,46 +1,58 @@
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { gmail } from "googleapis/build/src/apis/gmail/index.js";
+﻿import { gmail } from "googleapis/build/src/apis/gmail/index.js";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthEnv } from "@/lib/supabase/env";
 import { adminClient } from "@/lib/supabase/admin";
 import { getGmailClient } from "@/connectors/google/tokens";
 import { gmailTools } from "@/connectors/google/gmail";
 import { handleMcpRequest, ToolError } from "@/lib/mcp/server";
+import { issuer, oauth } from "@/lib/oauth/store";
+import { READ_SCOPE } from "@/lib/oauth/core";
 
-
-export async function POST(request: Request) {
-  const env = getAuthEnv();
-  const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(env.NEXT_PUBLIC_APP_URL).origin) return new Response("Origin not allowed", { status: 403 });
-  let userId: string | undefined;
-  const authorization = request.headers.get("authorization");
-  if (authorization) {
-    if (!authorization.startsWith("Bearer ")) return unauthorized();
-    const auth = createSupabaseClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data, error } = await auth.auth.getUser(authorization.slice(7));
-    if (!error) userId = data.user?.id;
-  } else {
-    const auth = await createClient();
-    const { data, error } = await auth.auth.getUser();
-    if (!error) userId = data.user?.id;
+function allowedOrigin(origin: string | null) {
+  const allowed=[new URL(getAuthEnv().NEXT_PUBLIC_APP_URL).origin,"https://chatgpt.com","https://claude.ai","https://gemini.google.com",...(process.env.MCP_ALLOWED_ORIGINS ?? "").split(",").map(s=>s.trim()).filter(Boolean)];
+  return !origin || allowed.includes(origin);
+}
+function headersFor(request: Request) {
+  return {"Cache-Control":"private, no-store","Access-Control-Allow-Origin":request.headers.get("origin") ?? "*",Vary:"Origin","Access-Control-Expose-Headers":"WWW-Authenticate, MCP-Session-Id"};
+}
+function unauthorized(request: Request) {
+  return Response.json({error:"Sign in to Kanect or authorize this AI app through OAuth."},{status:401,headers:{...headersFor(request),"WWW-Authenticate":`Bearer resource_metadata="${issuer()}/.well-known/oauth-protected-resource", scope="${READ_SCOPE}"`}});
+}
+async function identity(request: Request) {
+  const authorization=request.headers.get("authorization");
+  if(authorization) {
+    if(!authorization.startsWith("Bearer kaccess_") || authorization.length>512) return undefined;
+    const identity=await oauth().authenticate(authorization.slice(7));
+    return identity?.scope===READ_SCOPE?identity.user_id:undefined;
   }
-  if (!userId) return unauthorized();
-  const id = userId;
-  return handleMcpRequest(request, {
-    tools: async () => {
+  const auth=await createClient(); const {data,error}=await auth.auth.getUser();
+  return error?undefined:data.user?.id;
+}
+async function handle(request: Request) {
+  if(!allowedOrigin(request.headers.get("origin"))) return new Response("Origin not allowed",{status:403});
+  let userId;
+  try { userId=await identity(request); } catch { return Response.json({error:"AI authorization is unavailable. Please try again."},{status:503,headers:headersFor(request)}); }
+  if(!userId) return unauthorized(request);
+  if(request.method!=="POST") return new Response(null,{status:405,headers:{...headersFor(request),Allow:"POST, OPTIONS"}});
+  const id=userId;
+  const response=await handleMcpRequest(request,{
+    tools:async()=>{
       let client;
-      try { client = await getGmailClient(id); }
-      catch { throw new ToolError("Connect or reconnect Gmail from your Kanect dashboard, then try again."); }
-      return gmailTools(gmail({ version: "v1", auth: client }));
+      try {client=await getGmailClient(id);} catch {throw new ToolError("Connect or reconnect Gmail from your Kanect dashboard, then try again.");}
+      return gmailTools(gmail({version:"v1",auth:client}));
     },
-    audit: async tool => {
-      const { error } = await adminClient().from("audit_log").insert({ user_id: id, tool_name: tool });
-      if (error) throw new ToolError("Activity tracking is not ready. Apply the audit log database migration.");
+    audit:async tool=>{
+      const {error}=await adminClient().from("audit_log").insert({user_id:id,tool_name:tool});
+      if(error) throw new ToolError("Activity tracking is not ready. Apply the audit log database migration.");
     },
   });
+  for(const [key,value] of Object.entries(headersFor(request))) response.headers.set(key,value);
+  return response;
 }
-function unauthorized() {
-  return Response.json({ error: "Sign in to Kanect first. MCP OAuth for external clients will be added in Week 3." }, { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="kanect"', "Cache-Control": "no-store" } });
+export const POST=handle;
+export const GET=handle;
+export const DELETE=handle;
+export function OPTIONS(request: Request) {
+  if(!allowedOrigin(request.headers.get("origin"))) return new Response(null,{status:403});
+  return new Response(null,{status:204,headers:{...headersFor(request),"Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization, Accept, MCP-Protocol-Version, MCP-Session-Id, Last-Event-ID"}});
 }
-export function GET() { return new Response(null, { status: 405, headers: { Allow: "POST" } }); }
-export function DELETE() { return new Response(null, { status: 405, headers: { Allow: "POST" } }); }

@@ -13,7 +13,7 @@ async function Account() {
   return <>
     <p className="mt-4 text-muted-foreground">Signed in as {user.email}</p>
     {(error || !profile) && <p role="alert" className="mt-4 text-sm text-red-700">Your profile is not ready. Apply the profiles database migration, then reload this page.</p>}
-    <div className="my-8"><GmailCard /></div>
+    <div className="my-8"><GmailCard /></div><a href="/connect-ai" className="mb-7 inline-block rounded-lg bg-emerald-700 px-5 py-3 text-sm font-medium text-white">Connect your AI →</a>
     <form action={signOut}><Button type="submit" variant="outline">Sign out</Button></form>
   </>;
 }

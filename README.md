@@ -5,9 +5,9 @@ See [ROADMAP.md](ROADMAP.md) for the build plan.
 
 ## Current status
 
-Foundation only: Next.js App Router, TypeScript, Tailwind, shadcn/ui, and the
-Supabase, Google APIs, MCP SDK, and zod dependencies. Google sign-in, session handling, and a profiles/RLS migration are implemented.
-Token encryption and connector tools are next. No external cloud resources have been created yet.
+Google sign-in, Gmail connections, encrypted tokens, a readable Gmail inbox, and
+read-only MCP tools are implemented. The external AI OAuth flow is implemented
+with a new migration and needs public HTTPS deployment and provider integration tests.
 
 ## Local development
 
@@ -46,13 +46,9 @@ After building, use `npm start` to serve the production app. A health check at
 
 ## Next section
 
-Create the Supabase project and configure Google sign-in, then implement profiles
-with RLS. After that: Google app connections and encrypted token storage, Gmail
-tools, Drive and Calendar, dashboard, and MCP OAuth with per-user isolation.
-
-Deployment will use Vercel with the same environment variables. GitHub, Vercel,
-Supabase, and Google Cloud setup requires the corresponding account access.
-Phase 2 dependencies such as Nango will be added when that phase starts.
+Apply the MCP OAuth migration and deploy for live ChatGPT, Claude, and Gemini
+tests. Drive and Calendar connectors remain planned work. Phase 2 dependencies
+such as Nango will be added when that phase starts.
 
 ## Google sign-in setup
 
@@ -114,10 +110,9 @@ isolation require live integration tests after the above configuration.
 
 Endpoint: `POST /api/mcp` (stateless Streamable HTTP, JSON responses). Each request
 creates a fresh SDK server. Identity comes from a server-verified Supabase session
-cookie or Supabase access token supplied as `Authorization: Bearer ...`; user IDs
+cookie or a Kanect OAuth bearer token; user IDs
 cannot be supplied as tool arguments. Invalid or absent authorization returns 401.
-Browser origins must match `NEXT_PUBLIC_APP_URL`. MCP OAuth and Claude's Add
-Connector flow remain Week 3 work; this endpoint is not yet ready for claude.ai.
+Browser origins must match `NEXT_PUBLIC_APP_URL`. External AI clients now use the Kanect OAuth flow described below.
 
 Run `supabase/migrations/202612190003_audit_log.sql` once in Supabase SQL Editor.
 Only user ID, tool name, and timestamp are recorded, never queries or email data.
@@ -131,9 +126,9 @@ Sign in and open `http://localhost:3000/test-tools`:
 4. Sign out and verify the test page requires login.
 
 For MCP Inspector, select Streamable HTTP and use `http://localhost:3000/api/mcp`.
-Inspector needs a current Supabase user access token in its Authorization header;
-never use a Google token or the service-role key. Inspector browser origins are
-not enabled by default: use its server proxy with no Origin header. Do not paste
+Use Inspector OAuth discovery/DCR and authorize a Kanect account. For a browser
+origin, add its exact origin to MCP_ALLOWED_ORIGINS. Never use a Google token or
+the service-role key. Do not paste
 credentials into chat, URLs, committed files, or terminal logs. The browser test
 page uses your login cookie and avoids copying credentials.
 
@@ -171,3 +166,83 @@ MCP responses (start the app first). It covers reading, focus, pagination, empty
 searches, refresh, folders, overflow, and expired sessions. Screenshots in
 `test-results` contain fixtures only and are ignored by Git. Live mail remains a
 separate integration check with the signed-in user's connected account.
+
+## Connect ChatGPT, Claude, or Gemini
+
+The shared remote endpoint is `https://YOUR-DOMAIN/api/mcp`. Open `/connect-ai` for
+provider instructions, a copy button, active AI connections, and revoke controls.
+It uses Kanect OAuth credentials, not Google tokens or your Supabase keys.
+
+Run `supabase/migrations/202612190004_mcp_oauth.sql` **once** in Supabase SQL Editor
+before registering clients. It creates server-only clients, authorization requests,
+hashed authorization codes/tokens, grants, rate-limit buckets, and atomic SQL
+functions. Each user can read only their own grant metadata. Browser users cannot
+read tokens, codes, secrets, client registrations, or invoke privileged functions.
+
+OAuth endpoints:
+
+- `/.well-known/oauth-authorization-server`
+- `/.well-known/oauth-protected-resource` (also the `/api/mcp` path variant)
+- `/register` for dynamic client registration (DCR)
+- `/authorize` for Kanect login and explicit read-only consent
+- `/token` for authorization code + S256 PKCE and rotating refresh tokens
+- `/revoke` for client-authenticated token/grant revocation
+
+Public clients (`none`) and confidential clients (`client_secret_post` and
+`client_secret_basic`) are supported. CIMD is deliberately not advertised; choose
+DCR/automatic registration in the AI client. Redirect URIs must match registration
+exactly and use HTTPS (loopback HTTP is allowed for local CLI clients). The MCP
+resource parameter is required in authorization and token requests. Authorization
+responses include `iss` for Gemini CLI interoperability. Tokens are audience-bound
+to the configured MCP URL. MCP requests accept Kanect OAuth bearer tokens; browser
+mail pages continue to use the signed-in Supabase cookie. Supabase JWT bearer
+tokens are no longer accepted by the remote MCP endpoint.
+
+Codes expire after 5 minutes and are consumed atomically once. Authorization
+requests expire after 15 minutes. Access tokens last up to 1 hour; grants and
+refresh tokens last at most 30 days. Refresh rotates tokens and retires previous
+access tokens. Reusing a spent refresh token revokes its grant family. Revoke from
+`/connect-ai` to remove AI access without disconnecting Gmail. Login/logout of the
+Kanect browser session is separate from AI grants. Tokens/secrets are hashed in
+Postgres and never logged. OAuth endpoint bodies are bounded to 16 KiB. Registration,
+authorization, token exchange and revocation have persisted per-IP rate limits.
+
+Deploy using a stable public HTTPS URL (Vercel is the planned host):
+
+1. Configure the existing secrets as server environment variables on the host.
+2. Set `NEXT_PUBLIC_APP_URL=https://YOUR-DOMAIN` and rebuild/redeploy.
+3. Add `https://YOUR-DOMAIN/auth/callback` to Supabase Auth Redirect URLs and set
+   its Site URL to your public origin. Local redirect URLs may be kept for local use.
+4. Add `https://YOUR-DOMAIN/api/connect/google/callback` to the **Gmail** Google
+   OAuth client's authorized redirect URIs. The separate Supabase **login** Google
+   client keeps its Supabase `/auth/v1/callback` URI.
+5. Verify discovery endpoints and `/api/mcp` return public responses without a
+   hosting password/login wall. An anonymous MCP request must return 401 with a
+   `WWW-Authenticate` resource metadata URL. Never disable Kanect authentication.
+6. Configure the AI provider from `/connect-ai`, use OAuth + DCR, approve consent,
+   and test unread/search/read/spam requests. Do not give the AI your service role,
+   encryption key, or Google client secret. No AI API key is needed in Kanect.
+
+Default accepted browser origins are the app origin, `https://chatgpt.com`,
+`https://claude.ai`, and `https://gemini.google.com`. For local MCP Inspector, add
+its exact browser origin to `MCP_ALLOWED_ORIGINS` and restart. CORS does not replace
+OAuth. Server-to-server clients may omit Origin. Never add a wildcard origin.
+
+For "today", `search_emails` accepts `period: "today"` and an IANA `timezone` such
+as `Asia/Karachi`. Boundaries use epoch timestamps and account for DST. The model
+is instructed to ask for timezone if it is unknown. Unread uses `is:unread`, spam
+uses `in:spam`; messages are never changed or marked read.
+
+Verification: `npm test` executes the actual migration/functions in embedded
+Postgres and tests consent/code single use, PKCE, audience binding, separate user
+identities, token expiry, rotation/reuse behavior, revocation, RLS/privileges, and
+local-day queries. Browser tests use fixtures. Live Supabase migration, public
+hosting, real AI consent, and provider-side responses require integration testing
+with your accounts after deployment. Do not claim provider connectivity from local
+unit tests alone.
+
+Official provider guides (checked December 2026):
+
+- ChatGPT: https://developers.openai.com/api/docs/guides/custom-mcp-server
+- Claude: https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
+- Gemini: https://developers.google.com/connected-apps/mcp/dev-mode/usage

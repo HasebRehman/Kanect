@@ -60,3 +60,12 @@ test('HTML-only emails become readable text without executable or image content'
   assert.ok(!message.body.includes('tracker.example'));
   assert.equal(message.body_available,true);
 });
+
+test('explicit spam searches include spam and trash in Gmail API results', async()=>{
+  let params: Record<string,unknown>={};
+  const api={users:{messages:{list:async(input:Record<string,unknown>)=>{params=input;return{data:{messages:[]}};}}}} as unknown as gmail_v1.Gmail;
+  await gmailTools(api).search_emails({query:'in:spam',max_results:5});
+  assert.equal(params.includeSpamTrash,true);
+  await gmailTools(api).search_emails({query:'is:unread',max_results:5});
+  assert.equal(params.includeSpamTrash,undefined);
+});
