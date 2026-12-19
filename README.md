@@ -74,3 +74,38 @@ Code uses cookie-based SSR sessions with PKCE, server-verified users, and a prox
 for refreshing session cookies. Provider errors and tokens are never logged.
 Full Google consent and authenticated RLS tests require interactive login and the
 remote migration; local build and anonymous HTTP checks do not prove those flows.
+
+## Gmail connector setup
+
+The Gmail OAuth client should be a **separate Web application client** from the
+Supabase login client, so Gmail token revocation does not disrupt login grants.
+
+1. Enable Gmail API in Google Cloud for the Kanect project.
+2. Create a Web application OAuth client named `Kanect Gmail` and add exactly
+   `http://localhost:3000/api/connect/google/callback` as an authorized redirect URI.
+3. Add `https://www.googleapis.com/auth/gmail.readonly` under Google Auth Platform
+   Data access. Keep Testing mode and add the intended account as a test user.
+4. In `.env.local`, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from this
+   Gmail client. Set `SUPABASE_SERVICE_ROLE_KEY` using Supabase's legacy service
+   role key (server only). Never use the public publishable key for this value.
+5. Set `TOKEN_ENCRYPTION_KEY` to 32 random bytes encoded as 64 hex characters,
+   generated using the command in `.env.example`. Keep it stable and backed up:
+   changing it makes existing tokens unreadable. Do not share it in chat.
+6. Run `supabase/migrations/202612190002_connections.sql` once in Supabase SQL
+   Editor. It grants authenticated users only own-row metadata reads; token
+   columns and all writes are server-only.
+7. Restart the app (`npm run dev`), sign in, click Connect Gmail, and approve the
+   read-only permission. The card should say Connected. Disconnect should revoke
+   Google's token and remove the row. Cancelling consent should show a clear
+   message. Reconnect should work. A second user must not see the first user's
+   connection, and querying token columns with a user session must be denied.
+
+The OAuth attempt is user-bound, encrypted, expires after 10 minutes, uses PKCE,
+checks state, and is removed when the callback arrives. Tokens use AES-256-GCM.
+Refresh support is prepared for the next Gmail tools section; invalid grants mark
+connections as requiring reconnection when a tool attempts refresh. Dashboard
+status alone does not proactively validate Google grants.
+
+`npm test` verifies encrypted token round trips and user binding. The remote
+migration, provider consent, revocation, refresh, and authenticated database
+isolation require live integration tests after the above configuration.
