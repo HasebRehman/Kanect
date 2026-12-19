@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import type { MailActionPreview, PreparedMailAction } from '../../src/connectors/google/mail-actions-core';
 const id='33333333-3333-4333-8333-333333333333';
 const message={id:'fixture-mail',from:'Ayesha <ayesha@example.com>',to:'owner@example.com',subject:'Coffee this week?',body:'Shall we meet on Friday?',date:'2026-12-19T09:00:00Z',labels:['INBOX','UNREAD'],snippet:'Shall we meet on Friday?',body_available:true,truncated:false};
-async function fixtures(page:Page,{manage=true,uncertain=false,trashed=false}={}){
+async function fixtures(page:Page,{manage=true,uncertain=false,trashed=false,permanent=false}={}){
   let current:MailActionPreview|null=null;let confirms=0;
   await page.route('**/api/mcp',route=>{
     const mail=trashed?{...message,labels:['TRASH']}:message;
@@ -12,7 +12,7 @@ async function fixtures(page:Page,{manage=true,uncertain=false,trashed=false}={}
   });
   await page.route('**/api/gmail/actions**',route=>{
     const request=route.request();
-    if(request.method()==='GET')return route.fulfill({json:{email:'owner@example.com',can_manage:manage,...(new URL(request.url()).searchParams.has('id')?{pending:current}:{})}});
+    if(request.method()==='GET')return route.fulfill({json:{email:'owner@example.com',can_manage:manage,can_permanent_delete:permanent,...(new URL(request.url()).searchParams.has('id')?{pending:current}:{})}});
     const input=request.postDataJSON();
     if(input.operation==='prepare'){
       const action=input.input.action;
@@ -107,4 +107,12 @@ test('the same connection saves a draft without sending and edits a saved draft'
   await expect(page.locator('.mail-action-body')).toHaveText('Here is the edited draft.');
   await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Confirm and save draft'}).click();
   await expect(page.getByRole('status')).toContainText('Draft saved successfully.');expect(fixture.confirms()).toBe(2);
+});
+test('permanent delete permission is distinguished from core mail access',async({page})=>{
+  await fixtures(page,{manage:true,permanent:false});await page.goto('/gmail');
+  await expect(page.getByText('Read, send, drafts and Trash work. Permanent deletion has not been approved by Google.')).toBeVisible();
+  await expect(page.getByRole('link',{name:'Approve permanent deletion',exact:true})).toHaveAttribute('href','/api/connect/google?return_to=%2Fgmail');
+  await page.unroute('**/api/gmail/actions**');await fixtures(page,{manage:true,permanent:true});await page.reload();
+  await expect(page.getByText('Google permission: permanent Trash deletion enabled. Your AI also needs gmail:delete access.')).toBeVisible();
+  await expect(page.getByRole('link',{name:'Approve permanent deletion',exact:true})).toHaveCount(0);
 });

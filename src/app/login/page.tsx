@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { BrandMark } from "@/components/brand-mark";
 import { safeLoginReturn } from "@/lib/oauth/login-return";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
@@ -17,7 +19,7 @@ async function LoginForm({ searchParams }: { searchParams: Promise<{ error?: str
 }
 export default function Login({ searchParams }: { searchParams: Promise<{ error?: string; return_to?: string }> }) {
   return <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-6">
-    <p className="mb-6 font-semibold text-emerald-700">KANECT</p>
+    <Link href="/" aria-label="Kanect home" className="mb-8 flex w-fit items-center gap-3 text-2xl font-semibold tracking-tight text-[#294233]"><BrandMark size={46}/>kanect<span className="-ml-3 text-[#78976a]">.</span></Link>
     <h1 className="text-3xl font-semibold">Welcome to Kanect</h1>
     <p className="my-6 text-muted-foreground">Sign in to manage your app connections.</p>
     <Suspense fallback={<p>Loading sign-in...</p>}><LoginForm searchParams={searchParams} /></Suspense>

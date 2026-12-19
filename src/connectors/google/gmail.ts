@@ -15,6 +15,14 @@ export const readInput = z.object({ message_id: z.string().regex(/^[a-zA-Z0-9_-]
 export const labelsInput = z.object({}).strict();
 
 const MAX_BODY = 50_000;
+function cleanMailText(value: string) {
+  return value.replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\u00a0/g, " ")
+    .replace(/[\u200b\u2060\ufeff]/g, "")
+    .replace(/^[\t ]+|[\t ]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n").trim();
+}
 function textParts(part: gmail_v1.Schema$MessagePart, mime = "text/plain"): string[] {
   const own = !part.filename && part.mimeType === mime && part.body?.data
     ? [Buffer.from(part.body.data, "base64url").toString("utf8")] : [];
@@ -25,10 +33,10 @@ export function formatMessage(message: gmail_v1.Schema$Message) {
   const header = (name: string) => headers.find(h => h.name?.toLowerCase() === name)?.value ?? "";
   const plain = message.payload ? textParts(message.payload).join("\n").trim() : "";
   const html = !plain && message.payload ? textParts(message.payload, "text/html").join("\n") : "";
-  const text = plain || (html ? convert(html.slice(0, 500_000), {
+  const text = cleanMailText(plain || (html ? convert(html.slice(0, 500_000).replace(/<!--[\s\S]*?-->/g, ""), {
     wordwrap: false,
     selectors: [{ selector: "img", format: "skip" }, { selector: "script", format: "skip" }, { selector: "style", format: "skip" }, { selector: "a", options: { hideLinkHrefIfSameAsText: true } }],
-  }) : "");
+  }) : ""));
   return {
     id: message.id, thread_id: message.threadId,
     subject: header("subject"), from: header("from"), to: header("to"), date: header("date"),

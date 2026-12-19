@@ -31,7 +31,6 @@ export function ActionComposer({ reply, draft, onClose }: { reply?: { id: string
     }}>
       {reply ? <div className="mail-compose-reply"><strong>Replying to: {reply.from}</strong><p>{reply.subject}</p><small>The exact reply address will appear on the review page.</small></div> : <><label>To<input required value={to} disabled={busy} onChange={e => { setTo(e.target.value); requestId.current = null; }} maxLength={2600} placeholder="alex@example.com"/><small>Up to 10 email addresses, separated by commas.</small></label><label>Subject<input value={subject} disabled={busy} onChange={e => { setSubject(e.target.value); requestId.current = null; }} maxLength={200}/></label></>}
       <label>Message<textarea required rows={9} value={body} disabled={busy} maxLength={20000} onChange={e => { setBody(e.target.value); requestId.current = null; }} placeholder="What would you like to say?"/></label>
-      <p className="mail-action-muted">Plain text only. Review and confirm before saving or sending.</p>
       {error && <p className="mail-action-error" role="alert">{error}</p>}
       <div className="mail-compose-bottom"><button type="button" onClick={onClose} disabled={busy}>Cancel</button>{!reply&&!draft&&<button disabled={busy} type="submit" value="draft">Review draft</button>}<button className="mail-action-primary" disabled={busy} type="submit"><Send size={15}/>{busy ? "Preparing..." : draft ? "Review changes" : "Review email"}</button></div>
     </form>

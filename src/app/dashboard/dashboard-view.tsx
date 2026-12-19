@@ -1,23 +1,23 @@
+import { WorkspaceHeader } from "../../components/workspace-header";
+import { GmailMark } from "../../components/gmail-mark";
+import { BrandMark } from "../../components/brand-mark";
 import type { ReactNode } from "react";
 import { ArrowUpRight, Check, CircleHelp, LayoutGrid, ShieldCheck, Sparkles } from "lucide-react";
 import { GmailCard, type GmailConnectionStatus } from "../../connectors/google/card";
 
 export type DashboardProps = {
-  canManage?: boolean; email: string; firstName: string; initials: string;
+  canPermanentDelete?:boolean; canManage?: boolean; email: string; firstName: string; initials: string;
   gmailStatus: GmailConnectionStatus; aiConnections: number | null; profileReady: boolean;
   notice?: { message: string; success: boolean };
   signOutControl: ReactNode; disconnectControl: ReactNode;
 };
-export function DashboardView({canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
+export function DashboardView({canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
   const connected = gmailStatus === "connected";
   return <div className="dashboard-app"><main className="dash-main">
-    <header className="dash-header">
-      <a href="/dashboard" className="dash-brand" aria-label="Kanect home"><span>k<span>·</span></span>kanect<span className="dash-brand-dot">.</span></a>
-      <div className="dash-account"><span className="dash-avatar" aria-hidden="true">{initials}</span><span title={email}>{email}</span>{signOutControl}</div>
-    </header>
+    <WorkspaceHeader profile={{name:firstName,email,initials}} signOutControl={signOutControl}/>
     <section className="dash-welcome" aria-label="Welcome">
       <div><span className="dash-eyebrow">YOUR PERSONAL WORKSPACE</span><h1>Hello, {firstName}<span>.</span></h1><p>Your apps and AI, together in one place.</p></div>
-      <div className="dash-welcome-art" aria-hidden="true"><span className="dash-art-orbit"/><span className="dash-art-center">k·</span><span className="dash-art-app gmail">M</span><span className="dash-art-app ai"><Sparkles size={22}/></span><span className="dash-art-check"><Check size={13}/></span></div>
+      <div className="dash-welcome-art" aria-hidden="true"><span className="dash-art-orbit"/><span className="dash-art-center"><BrandMark size={66}/></span><span className="dash-art-app gmail"><GmailMark size={28}/></span><span className="dash-art-app ai"><Sparkles size={22}/></span><span className="dash-art-check"><Check size={13}/></span></div>
     </section>
     {notice&&<div className={`dash-notice ${notice.success?"is-success":""}`} role="status"><ShieldCheck size={17}/><p>{notice.message}</p></div>}
     {!profileReady&&<div className="dash-notice" role="alert"><CircleHelp size={17}/><p>We could not load your account profile. Please refresh and try again.</p></div>}
@@ -26,8 +26,8 @@ export function DashboardView({canManage=false,email,firstName,initials,gmailSta
       <div className="dash-summary-item"><span className="dash-summary-icon"><Sparkles size={22}/></span><div><strong>{aiConnections??"—"}</strong><span>AI connections</span></div><a href="/connect-ai" className="dash-ai-link">{aiConnections?"Manage your AI":"Connect your AI"}<ArrowUpRight size={15}/></a></div>
     </section>
     <section className="dash-app-section" aria-labelledby="apps-heading"><div className="dash-section-heading"><div><span className="dash-eyebrow">YOUR APPS</span><h2 id="apps-heading">A little more connected.</h2></div><span className="dash-app-count">1 available app</span></div>
-      <div className="dash-app-grid"><GmailCard canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/></div>
+      <div className="dash-app-grid"><GmailCard canPermanentDelete={canPermanentDelete} canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/></div>
     </section>
   </main></div>;
 }
-export function DashboardSkeleton(){return <div className="dashboard-app dash-loading"><span className="dash-loading-mark">k·</span><p role="status">Getting your workspace ready...</p></div>;}
+export function DashboardSkeleton(){return <div className="dashboard-app dash-loading" role="status" aria-live="polite"><div className="dash-loading-content"><div className="dash-loading-orbit" aria-hidden="true"><span className="dash-loading-ring"/><div className="dash-loading-logo"><BrandMark size={64}/></div></div><p className="dash-loading-title">Getting your workspace ready<span>.</span></p><p className="dash-loading-caption">Your apps, all in one place.</p><div className="dash-loading-dots" aria-hidden="true"><span/><span/><span/></div></div></div>;}

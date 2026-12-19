@@ -61,6 +61,16 @@ test('HTML-only emails become readable text without executable or image content'
   assert.equal(message.body_available,true);
 });
 
+test('mail bodies remove template comments and excess blank lines while preserving paragraphs and scripts', () => {
+  const body = 'Hello\r\n\r\n\r\n<!--[if !mso]><!-->\r\n<!--[if false]><!-->\r\n\r\nYour update is ready.\r\n\r\n\r\nThanks\r\nTeam';
+  const plain = formatMessage({payload:{mimeType:'text/plain',body:{data:Buffer.from(body).toString('base64url')}}});
+  assert.equal(plain.body, 'Hello\n\nYour update is ready.\n\nThanks\nTeam');
+  const html = formatMessage({payload:{mimeType:'text/html',body:{data:Buffer.from('<p>Hello</p><!--[if mso]><p>Hidden fallback</p><![endif]--><p>Your update is ready.</p>').toString('base64url')}}});
+  assert.ok(!html.body.includes('Hidden fallback'));
+  assert.ok(!html.body.includes('<!--'));
+  assert.ok(html.body.includes('Your update is ready.'));
+});
+
 test('explicit spam searches include spam and trash in Gmail API results', async()=>{
   let params: Record<string,unknown>={};
   const api={users:{messages:{list:async(input:Record<string,unknown>)=>{params=input;return{data:{messages:[]}};}}}} as unknown as gmail_v1.Gmail;

@@ -4,3 +4,27 @@
 .mail-sidebar{overflow-y:auto}.mail-label-section{min-height:50px;overflow-y:auto;flex:1}.mail-sidebar-bottom{flex-shrink:0}.mail-snippet{color:#6b7a62}.mail-message time{color:#6d7b62}.mail-reader-empty p{color:#748766}.mail-label-note{color:#7b896e}.mail-page-footer{color:#7d8d70}.mail-readonly p{color:#76866a}
 
 .mail-sync-status{padding:14px 22px 0;color:#78886b;font-size:11px;display:flex;align-items:center;flex-wrap:wrap;gap:10px}.mail-sync-status button{color:#426b46;text-decoration:underline;text-underline-offset:3px;font-size:11px}.mail-pagination>span{max-width:75%;line-height:1.6}
+
+.mail-sidebar{scrollbar-width:none;-ms-overflow-style:none}.mail-sidebar::-webkit-scrollbar{display:none}
+
+.mail-sidebar .mail-active-app{margin-bottom:18px;flex-shrink:0}.mail-sidebar .mail-compose-trigger{display:flex;align-items:center;justify-content:center;gap:9px;align-self:stretch;min-height:44px;flex-shrink:0;margin:0 8px 18px;padding:11px 14px;border-radius:9px;font-size:12px;font-weight:500;line-height:1.5}.mail-sidebar .mail-compose-trigger svg{flex-shrink:0}
+
+.mail-topbar-right .mail-private{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:10px 16px;border:1px solid #426b46;border-radius:9px;background:#426b46;color:#fff;font-size:12px;font-weight:500;line-height:1.5;text-decoration:none;white-space:nowrap}.mail-topbar-right .mail-private:hover{background:#365b3a;border-color:#365b3a}.mail-topbar-right .mail-private:focus-visible{outline:3px solid #91ab7d;outline-offset:3px}
+
+.mail-heading h1{font-weight:600}
+
+.mail-message-list{scrollbar-width:none;-ms-overflow-style:none}.mail-message-list::-webkit-scrollbar{display:none}
+
+.mail-email-body{font-size:15px;line-height:1.75;color:#384b3e;tab-size:4}
+
+.mail-html-frame{width:100%;height:650px;border:0;background:#fff;border-radius:8px;display:block}.mail-email-body a{color:#28694f;text-decoration:underline;overflow-wrap:anywhere}.mail-attachments{margin-top:24px;border-top:1px solid #e3e8df;padding-top:18px}.mail-attachments h3{font-size:14px;font-weight:600;margin-bottom:12px}.mail-attachments a{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;margin-top:8px;border:1px solid #dfe7d5;border-radius:9px;color:#315a3a;font-size:13px;overflow-wrap:anywhere}.mail-attachments small{color:#7b886f;white-space:nowrap}.mail-body-note button{text-decoration:underline}@media(max-width:640px){.mail-html-frame{height:560px}.mail-attachments a{align-items:flex-start;flex-direction:column}}
+
+.mail-attachment-image{max-width:160px;height:90px;object-fit:contain;border-radius:6px;background:#f4f6f0}
+
+.mail-panes{display:block;min-height:0}.mail-list-pane{width:100%;border-right:0}.mail-message-list{max-height:none;overflow:visible}.mail-email-modal{width:min(1000px,calc(100vw - 48px));max-width:none;max-height:90dvh;margin:auto;padding:0;border:1px solid #dfe7d5;border-radius:16px;background:#fff;color:#294233;box-shadow:0 24px 90px #223a2940;overflow-y:auto;scrollbar-width:none}.mail-email-modal::-webkit-scrollbar{display:none}.mail-email-modal::backdrop{background:#1f332961;backdrop-filter:blur(4px)}.mail-email-modal .mail-reader{display:block;max-height:none;min-height:0;background:#fff}.mail-email-modal .mail-reader-toolbar{position:sticky;top:0;background:#fff;z-index:1}.mail-email-modal .mail-reader-content{padding:28px 36px}.mail-email-modal .mail-html-frame{height:65dvh}@media(max-width:640px){.mail-email-modal{width:calc(100vw - 20px);max-height:94dvh;border-radius:12px}.mail-email-modal .mail-reader-content{padding:22px 18px}}
+
+.mail-email-modal .mail-reader-toolbar{justify-content:flex-end}
+
+.mail-email-modal .mail-reader-toolbar .mail-icon-button{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px}.mail-email-modal .mail-reader-toolbar .mail-icon-button svg{width:24px;height:24px}.mail-email-modal .mail-reader-toolbar .mail-icon-button:hover{background:#edf3e7}
+
+.mail-topbar-right .mail-private{gap:18px}.mail-topbar-right .mail-private svg{flex-shrink:0}
