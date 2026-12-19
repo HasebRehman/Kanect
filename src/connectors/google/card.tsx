@@ -12,6 +12,7 @@ export async function GmailCard() {
     <h2 className="font-semibold">Gmail</h2>
     <p className="mt-2 text-muted-foreground">Read your emails through your assistant. Sending and deleting are disabled.</p>
     <p className="my-4 text-sm">{data?.status === "connected" ? "Connected" : data ? "Reconnect needed" : "Not connected"}</p>
+    {data?.status === "connected" && <p className="mb-4"><a href="/test-tools" className="text-sm underline">Test Gmail tools</a></p>}
     <div className="flex flex-wrap items-center gap-4">
       <a className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" href="/api/connect/google">{data ? "Reconnect Gmail" : "Connect Gmail"}</a>
       {data && <form action={disconnectGmail}><Button variant="outline" type="submit">Disconnect Gmail</Button></form>}

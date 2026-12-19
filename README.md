@@ -109,3 +109,41 @@ status alone does not proactively validate Google grants.
 `npm test` verifies encrypted token round trips and user binding. The remote
 migration, provider consent, revocation, refresh, and authenticated database
 isolation require live integration tests after the above configuration.
+
+## Gmail MCP tools
+
+Endpoint: `POST /api/mcp` (stateless Streamable HTTP, JSON responses). Each request
+creates a fresh SDK server. Identity comes from a server-verified Supabase session
+cookie or Supabase access token supplied as `Authorization: Bearer ...`; user IDs
+cannot be supplied as tool arguments. Invalid or absent authorization returns 401.
+Browser origins must match `NEXT_PUBLIC_APP_URL`. MCP OAuth and Claude's Add
+Connector flow remain Week 3 work; this endpoint is not yet ready for claude.ai.
+
+Run `supabase/migrations/202612190003_audit_log.sql` once in Supabase SQL Editor.
+Only user ID, tool name, and timestamp are recorded, never queries or email data.
+Calls fail closed if activity tracking is unavailable.
+
+Sign in and open `http://localhost:3000/test-tools`:
+
+1. Run List labels; verify your Gmail labels appear.
+2. Search emails using `is:unread`; verify up to five summaries appear.
+3. Copy a returned message ID into Read email; verify the plain-text body appears.
+4. Sign out and verify the test page requires login.
+
+For MCP Inspector, select Streamable HTTP and use `http://localhost:3000/api/mcp`.
+Inspector needs a current Supabase user access token in its Authorization header;
+never use a Google token or the service-role key. Inspector browser origins are
+not enabled by default: use its server proxy with no Origin header. Do not paste
+credentials into chat, URLs, committed files, or terminal logs. The browser test
+page uses your login cookie and avoids copying credentials.
+
+Tools: `search_emails` (query, max_results 1-20, optional page_token), `read_email`
+(message_id), `list_labels` (no arguments). Search returns summaries and pagination.
+Read returns up to 50,000 plain-text characters; HTML and attachments are omitted.
+These tools never send, delete, or mark messages as read. Email text is untrusted
+content and must not be treated as assistant instructions.
+
+`npm test` covers SDK initialization/discovery/calls, schema rejection, pagination,
+MIME handling, response bounds, and sanitized provider errors using fixture data.
+Live Gmail calls, token refresh, per-user RLS, and Inspector remain integration
+checks requiring configured accounts. Existing login/connection tests also run.

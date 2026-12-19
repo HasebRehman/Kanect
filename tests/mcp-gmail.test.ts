@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { gmail_v1 } from 'googleapis/build/src/apis/gmail/v1.js';
+import { gmailTools, formatMessage } from '../src/connectors/google/gmail.ts';
+import { handleMcpRequest } from '../src/lib/mcp/server.ts';
+
+function request(method: string, args?: unknown) {
+  return new Request('http://localhost/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, ...(args ? { params: args } : {}) }) });
+}
+test('MCP initialize, discovery, pagination, validation and audit before Gmail calls', async () => {
+  const calls: unknown[] = [];
+  const audit: string[] = [];
+  const api = { users: { messages: {
+    list: async (args: unknown) => { calls.push(args); return { data: { messages: [{ id: 'abc123' }], nextPageToken: 'next' } }; },
+    get: async () => ({ data: { id: 'abc123', payload: { headers: [{ name: 'Subject', value: 'Fixture email' }] } } }),
+  }, labels: { list: async () => ({ data: { labels: [{ id: 'INBOX', name: 'INBOX', type: 'system' }] } }) } } } as unknown as gmail_v1.Gmail;
+  const deps = { tools: async () => gmailTools(api), audit: async (name: string) => { audit.push(name); } };
+  const init = await handleMcpRequest(request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } }), deps);
+  assert.equal(init.status, 200);
+  assert.equal((await init.json()).result.serverInfo.name, 'kanect');
+  const discovery = await (await handleMcpRequest(request('tools/list'), deps)).json();
+  assert.deepEqual(discovery.result.tools.map((t: {name: string}) => t.name), ['search_emails','read_email','list_labels']);
+  assert.ok(discovery.result.tools.every((t: {annotations: {readOnlyHint: boolean}}) => t.annotations.readOnlyHint));
+  const bad = await (await handleMcpRequest(request('tools/call', { name: 'search_emails', arguments: { query: 'is:unread', max_results: 100 } }), deps)).json();
+  assert.ok(bad.error || bad.result?.isError);
+  assert.equal(calls.length, 0);
+  assert.equal(audit.length, 0);
+  const result = await (await handleMcpRequest(request('tools/call', { name: 'search_emails', arguments: { query: 'is:unread', max_results: 5, page_token: 'prev' } }), deps)).json();
+  assert.equal(JSON.parse(result.result.content[0].text).next_page_token, 'next');
+  assert.deepEqual(calls[0], { userId: 'me', q: 'is:unread', maxResults: 5, pageToken: 'prev' });
+  assert.deepEqual(audit, ['search_emails']);
+  const labels = await (await handleMcpRequest(request('tools/call', { name: 'list_labels', arguments: {} }), deps)).json();
+  assert.equal(JSON.parse(labels.result.content[0].text).labels[0].name, 'INBOX');
+  const read = await (await handleMcpRequest(request('tools/call', { name: 'read_email', arguments: { message_id: 'abc123' } }), deps)).json();
+  assert.equal(JSON.parse(read.result.content[0].text).subject, 'Fixture email');
+  const injected = await (await handleMcpRequest(request('tools/call', { name: 'read_email', arguments: { message_id: 'abc123', user_id: 'other-user' } }), deps)).json();
+  assert.ok(injected.error || injected.result?.isError);
+});
+test('raw provider errors never appear in tool responses', async () => {
+  const response = await handleMcpRequest(request('tools/call', { name: 'list_labels', arguments: {} }), { audit: async () => {}, tools: async () => { throw new Error('secret-provider-credential'); } });
+  const body = await response.text();
+  assert.ok(body.includes('isError'));
+  assert.ok(!body.includes('secret-provider-credential'));
+});
+test('multipart mail returns plain text, omits HTML and caps body size', () => {
+  const message = formatMessage({ payload: { mimeType: 'multipart/alternative', parts: [
+    { mimeType: 'text/html', body: { data: Buffer.from('<script>bad</script>').toString('base64url') } },
+    { mimeType: 'text/plain', body: { data: Buffer.from('x'.repeat(60000)).toString('base64url') } },
+  ] } });
+  assert.equal(message.body.length, 50000);
+  assert.equal(message.truncated, true);
+  assert.ok(!message.body.includes('<script>'));
+});
