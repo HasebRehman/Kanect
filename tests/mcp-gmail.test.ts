@@ -51,3 +51,12 @@ test('multipart mail returns plain text, omits HTML and caps body size', () => {
   assert.equal(message.truncated, true);
   assert.ok(!message.body.includes('<script>'));
 });
+
+test('HTML-only emails become readable text without executable or image content', () => {
+  const message = formatMessage({ payload: { mimeType:'text/html', body: { data:Buffer.from('<p>Hello &amp; welcome.</p><script>secretScript()</script><style>.bad{}</style><img src="https://tracker.example/pixel"><p>Your update is ready.</p>').toString('base64url') } } });
+  assert.ok(message.body.includes('Hello & welcome.'));
+  assert.ok(message.body.includes('Your update is ready.'));
+  assert.ok(!message.body.includes('secretScript'));
+  assert.ok(!message.body.includes('tracker.example'));
+  assert.equal(message.body_available,true);
+});

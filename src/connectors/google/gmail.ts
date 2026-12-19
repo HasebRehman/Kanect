@@ -1,3 +1,4 @@
+import { convert } from "html-to-text";
 import { z } from "zod";
 import type { gmail_v1 } from "googleapis/build/src/apis/gmail/v1.js";
 
@@ -10,22 +11,27 @@ export const readInput = z.object({ message_id: z.string().regex(/^[a-zA-Z0-9_-]
 export const labelsInput = z.object({}).strict();
 
 const MAX_BODY = 50_000;
-function textParts(part: gmail_v1.Schema$MessagePart): string[] {
-  const own = part.mimeType === "text/plain" && part.body?.data
+function textParts(part: gmail_v1.Schema$MessagePart, mime = "text/plain"): string[] {
+  const own = !part.filename && part.mimeType === mime && part.body?.data
     ? [Buffer.from(part.body.data, "base64url").toString("utf8")] : [];
-  return [...own, ...(part.parts ?? []).flatMap(textParts)];
+  return [...own, ...(part.parts ?? []).flatMap(child => textParts(child, mime))];
 }
 export function formatMessage(message: gmail_v1.Schema$Message) {
   const headers = message.payload?.headers ?? [];
   const header = (name: string) => headers.find(h => h.name?.toLowerCase() === name)?.value ?? "";
-  const text = message.payload ? textParts(message.payload).join("\n") : "";
+  const plain = message.payload ? textParts(message.payload).join("\n").trim() : "";
+  const html = !plain && message.payload ? textParts(message.payload, "text/html").join("\n") : "";
+  const text = plain || (html ? convert(html.slice(0, 500_000), {
+    wordwrap: false,
+    selectors: [{ selector: "img", format: "skip" }, { selector: "script", format: "skip" }, { selector: "style", format: "skip" }, { selector: "a", options: { hideLinkHrefIfSameAsText: true } }],
+  }) : "");
   return {
     id: message.id, thread_id: message.threadId,
     subject: header("subject"), from: header("from"), to: header("to"), date: header("date"),
     labels: message.labelIds ?? [], snippet: message.snippet ?? "",
-    body: text.slice(0, MAX_BODY), truncated: text.length > MAX_BODY,
+    body: text.slice(0, MAX_BODY), truncated: text.length > MAX_BODY || html.length > 500_000,
     body_available: text.length > 0,
-    note: text ? undefined : "No plain-text body available. HTML and attachments are not returned.",
+    note: text ? undefined : "No readable body available. Attachments are not included.",
   };
 }
 export function gmailTools(gmail: gmail_v1.Gmail) {

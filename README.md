@@ -147,3 +147,27 @@ content and must not be treated as assistant instructions.
 MIME handling, response bounds, and sanitized provider errors using fixture data.
 Live Gmail calls, token refresh, per-user RLS, and Inspector remain integration
 checks requiring configured accounts. Existing login/connection tests also run.
+
+## Gmail workspace
+
+Open `/gmail` or click **Open inbox** on your connected Gmail card. The page
+provides inbox/unread/starred/sent/all-mail folders, custom labels, Gmail search,
+20-message pages, refresh, and a responsive email reader. Mail opens with one
+click; IDs are never required. Read actions leave Gmail unread flags unchanged.
+The interface only holds results in memory, and refresh re-fetches from Gmail.
+
+HTML-only email bodies are converted to readable text on the server. Script,
+style, and image content is omitted; no sender HTML is injected into the page
+and remote images are not loaded. Attachments remain out of scope. Long bodies
+are limited to 50,000 characters. Existing MCP clients receive the same readable
+text fallback. The client UI never receives provider credentials.
+
+The page shell can load without a session; all data requests use the authenticated
+MCP route. An expired session shows a sign-in action. Session cookies refresh via
+Next.js proxy, and rapid navigation aborts stale requests.
+
+`npm run test:e2e` runs desktop and mobile browser tests using Chrome and fixture
+MCP responses (start the app first). It covers reading, focus, pagination, empty
+searches, refresh, folders, overflow, and expired sessions. Screenshots in
+`test-results` contain fixtures only and are ignored by Git. Live mail remains a
+separate integration check with the signed-in user's connected account.
