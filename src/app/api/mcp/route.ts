@@ -8,6 +8,7 @@ import { gmailTools } from "@/connectors/google/gmail";
 import { handleMcpRequest, ToolError } from "@/lib/mcp/server";
 import { issuer, oauth } from "@/lib/oauth/store";
 import { READ_SCOPE } from "@/lib/oauth/core";
+import { mailActions } from "@/connectors/google/mail-actions-store";
 
 function allowedOrigin(origin: string | null) {
   const allowed=[new URL(getAuthEnv().NEXT_PUBLIC_APP_URL).origin,"https://chatgpt.com","https://claude.ai","https://gemini.google.com",...(process.env.MCP_ALLOWED_ORIGINS ?? "").split(",").map(s=>s.trim()).filter(Boolean)];
@@ -37,7 +38,12 @@ async function handle(request: Request) {
   if(!userId) return unauthorized(request);
   if(request.method!=="POST") return new Response(null,{status:405,headers:{...headersFor(request),Allow:"POST, OPTIONS"}});
   const id=userId;
+  const actions=mailActions(id);
   const response=await handleMcpRequest(request,{
+    actions:{prepare:async input=>{
+      const pending=await actions.prepare(input);
+      return {action_id:pending.id,status:pending.status,review_url:pending.review_url,expires_at:pending.expires_at,preview:pending.action,note:"Nothing is sent or moved until you open this link and confirm in Kanect."};
+    },status:async actionId=>{const action=await actions.get(actionId);return{action_id:action.id,status:action.status,expires_at:action.expires_at,review_url:action.review_url};}},
     tools:async()=>{
       let client;
       try {client=await getGmailClient(id);} catch {throw new ToolError("Connect or reconnect Gmail from your Kanect dashboard, then try again.");}
@@ -45,7 +51,7 @@ async function handle(request: Request) {
     },
     audit:async tool=>{
       const {error}=await adminClient().from("audit_log").insert({user_id:id,tool_name:tool});
-      if(error) throw new ToolError("Activity tracking is not ready. Apply the audit log database migration.");
+      if(error) throw new ToolError("Activity tracking is not ready. Apply the latest database migrations, including mail actions.");
     },
   });
   for(const [key,value] of Object.entries(headersFor(request))) response.headers.set(key,value);

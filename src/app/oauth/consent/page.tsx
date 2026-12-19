@@ -19,7 +19,7 @@ async function Consent({searchParams}:{searchParams:Promise<Params>}) {
     <p className="text-sm font-semibold text-emerald-700">KANECT · PERMISSION REQUEST</p>
     <h1 className="mt-5 text-3xl font-semibold tracking-tight">Connect {client.client_name}?</h1>
     <p className="mt-4 text-sm leading-7 text-slate-600">You are signed in as <strong>{user.email}</strong>. Allow this app to search and read the Gmail account you connected to Kanect.</p>
-    <ul className="my-6 space-y-3 rounded-xl bg-emerald-50 p-5 text-sm text-emerald-900"><li>✓ Search emails and read message content</li><li>✓ View Gmail labels, unread mail, and spam</li><li>Sending, changing, and deleting emails are disabled.</li></ul>
+    <ul className="my-6 space-y-3 rounded-xl bg-emerald-50 p-5 text-sm text-emerald-900"><li>✓ Search emails and read message content</li><li>✓ View Gmail labels, unread mail, and spam</li><li>AI may prepare send, reply, Trash, or restore requests. Each requires separate review and confirmation by you in Kanect; this AI connection cannot execute them.</li></ul>
     <p className="text-xs leading-6 text-slate-500">App names are supplied by the client and are not verified. Continue only if you started this connection from an app you trust.</p>
     <p className="mt-3 break-all rounded-lg border p-3 text-xs text-slate-600">Returning to: <strong>{new URL(request.redirect_uri).host}</strong></p>
     <p className="mt-4 text-xs leading-6 text-slate-500">The AI provider can process email content returned by these tools under its own policies. Access lasts up to 30 days unless revoked. You can remove it from Connect your AI.</p>

@@ -1,22 +1,14 @@
-import { Button } from "@/components/ui/button";
-import { createClient } from "@/lib/supabase/server";
-import { disconnectGmail } from "./actions";
+﻿import type { ReactNode } from "react";
+import { ArrowUpRight, ChevronDown, CircleAlert, Inbox, Search, ShieldCheck, Tags } from "lucide-react";
 
-export async function GmailCard() {
-  const db = await createClient();
-  const { data: { user } } = await db.auth.getUser();
-  if (!user) return null;
-  const { data, error } = await db.from("connections").select("status").eq("user_id", user.id).eq("provider", "google").eq("service", "gmail").maybeSingle();
-  if (error) return <p role="alert">Gmail connections are not ready. Apply the connections database migration, then reload.</p>;
-  return <div className="rounded-xl border p-6">
-    <h2 className="font-semibold">Gmail</h2>
-    <p className="mt-2 text-muted-foreground">Read and search your emails right here in Kanect.</p>
-    <p className="my-4 text-sm">{data?.status === "connected" ? "Connected" : data ? "Reconnect needed" : "Not connected"}</p>
-    {data?.status === "connected" && <p className="mb-4"><a href="/gmail" className="inline-block rounded-lg bg-emerald-700 px-5 py-3 text-sm font-medium text-white">Open inbox</a></p>}
-    <div className="flex flex-wrap items-center gap-4">
-      <a className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" href="/api/connect/google">{data ? "Reconnect Gmail" : "Connect Gmail"}</a>
-      {data && <form action={disconnectGmail}><Button variant="outline" type="submit">Disconnect Gmail</Button></form>}
-    </div>
-    <p className="mt-4 text-xs text-muted-foreground">During testing, Google access may expire after 7 days. Use Reconnect Gmail if needed.</p>
-  </div>;
+export type GmailConnectionStatus="connected"|"reconnect"|"missing"|"unavailable";
+export function GmailCard({status,disconnectControl,canManage=false}:{canManage?:boolean;status:GmailConnectionStatus;disconnectControl:ReactNode}){
+  const connected=status==="connected";
+  return <article className="dash-gmail-card" aria-labelledby="gmail-heading">
+    <div className="dash-card-top"><div className="dash-app-identity"><span className="dash-gmail-logo" aria-hidden="true">M</span><div><h3 id="gmail-heading">Gmail</h3><p>Your inbox, with a little more breathing room.</p></div></div><span className={`dash-status ${connected?"is-connected":status==="reconnect"?"needs-attention":""}`}><i/>{connected?"Connected":status==="reconnect"?"Reconnect needed":status==="unavailable"?"Unavailable":"Not connected"}</span></div>
+    <div className="dash-gmail-description"><h4>{connected?"A quieter place to catch up.":"Bring your mail into Kanect."}</h4><p>{connected?"Read a message, find what matters, or let your favorite AI help you make sense of it all.":"Connect your Gmail to search and read messages here, or ask your AI for a helpful summary."}</p></div>
+    <div className="dash-capabilities"><span><Search size={13}/>Search emails</span><span><Inbox size={13}/>Read messages</span><span><Tags size={13}/>Browse labels</span></div>
+    {status==="unavailable"?<div className="dash-inline-warning" role="alert"><CircleAlert size={16}/><p>We couldn’t check Gmail right now. Refresh this page to try again.</p></div>:<div className="dash-gmail-actions"><a href={connected?"/gmail":"/api/connect/google"} className="dash-button dash-button-primary">{connected?"Open inbox":status==="reconnect"?"Reconnect Gmail":"Connect Gmail"}<ArrowUpRight size={15}/></a><span><ShieldCheck size={13}/>{canManage?"Review before changes":"Read-only access"}</span></div>}
+    <div className="dash-gmail-bottom"><span><i/>Your emails stay unread in Gmail.</span>{(connected||status==="reconnect")&&<details className="dash-connection-settings"><summary>Connection settings<ChevronDown size={13}/></summary><div><p>Google may occasionally ask you to connect again during early access.</p>{!canManage&&<a href="/api/connect/google?access=manage&return_to=%2Fgmail">Enable sending and Trash<ArrowUpRight size={12}/></a>}<a href="/api/connect/google">Reconnect Gmail<ArrowUpRight size={12}/></a>{disconnectControl}</div></details>}</div>
+  </article>;
 }

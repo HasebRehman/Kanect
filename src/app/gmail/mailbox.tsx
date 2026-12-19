@@ -1,20 +1,29 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, Inbox, LoaderCircle, Mail, MailOpen, RefreshCw, Search, Settings2, ShieldCheck, Star, Send, X, Tags, CircleAlert, PanelLeftClose } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, Inbox, LoaderCircle, Mail, MailOpen, RefreshCw, Search, Settings2, ShieldCheck, Star, Send, X, Tags, CircleAlert, PanelLeftClose, Trash2, Undo2, Reply, PenLine } from "lucide-react";
 import { folderQuery, mailDate, senderName, type EmailSummary, type EmailMessage, type MailLabel } from "@/connectors/google/mail-view";
 import { callMailTool, MailRequestError } from "./mail-api";
 import "./mailbox.css";
+import { ActionComposer } from "./action-composer";
+import { mailActionRequest, prepareAction } from "./action-api";
 
 const folders = [
   { id: "inbox", name: "Inbox", icon: Inbox }, { id: "unread", name: "Unread", icon: Mail },
-  { id: "starred", name: "Starred", icon: Star }, { id: "sent", name: "Sent", icon: Send }, { id: "all", name: "All mail", icon: MailOpen },
+  { id: "starred", name: "Starred", icon: Star }, { id: "sent", name: "Sent", icon: Send }, { id: "all", name: "All mail", icon: MailOpen }, { id: "trash", name: "Trash", icon: Trash2 },
 ];
 const friendlyLabels: Record<string, string> = { INBOX: "Inbox", SENT: "Sent", STARRED: "Starred", IMPORTANT: "Important", CATEGORY_PERSONAL: "Personal", CATEGORY_UPDATES: "Updates", CATEGORY_PROMOTIONS: "Promotions", CATEGORY_SOCIAL: "Social", CATEGORY_FORUMS: "Forums" };
 function errorText(error: unknown) { return error instanceof MailRequestError ? error.message : "Something went wrong. Please try again."; }
 
 export function Mailbox() {
+  const router = useRouter();
+  const [canManage, setCanManage] = useState(false);
+  const [permissionError, setPermissionError] = useState("");
+  const [composer, setComposer] = useState<"new" | "reply" | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
   const [folder, setFolder] = useState("inbox");
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
@@ -38,6 +47,12 @@ export function Mailbox() {
   const readerRef = useRef<HTMLHeadingElement>(null);
   const token = pages[page];
   const title = folders.find(f => f.id === folder)?.name ?? "Inbox";
+
+  useEffect(() => {
+    const controller = new AbortController();
+    mailActionRequest<{can_manage:boolean}>("/api/gmail/actions",undefined,controller.signal).then(data=>setCanManage(data.can_manage)).catch(()=>{if(!controller.signal.aborted)setPermissionError("Sending permissions could not be checked. Refresh to retry.");});
+    return ()=>controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -73,20 +88,29 @@ export function Mailbox() {
   const unread = messages.filter(m => m.labels.includes("UNREAD")).length;
   const heading = message ?? selected;
   const labelName = (id: string) => friendlyLabels[id] ?? labels.find(l => l.id === id)?.name ?? id;
+  async function changeMessage(kind: "trash" | "restore") {
+    if (!message?.id || actionBusy) return;
+    setActionBusy(true); setActionError("");
+    try {
+      const pending = await prepareAction(crypto.randomUUID(), {kind,message_id:message.id});
+      router.push(`/gmail/actions/${pending.id}`);
+    } catch (cause) { setActionError(cause instanceof Error ? cause.message : "Could not prepare this action."); setActionBusy(false); }
+  }
   return <div className="mail-app">
     <aside className={`mail-sidebar ${sidebar ? "is-open" : ""}`} aria-label="Mail navigation">
       <Link href="/dashboard" className="mail-brand"><span className="mail-brand-symbol">k<span>·</span></span><span>kanect<span className="mail-brand-dot">.</span></span></Link>
       <div className="mail-workspace"><span className="mail-workspace-icon"><Mail size={19} /></span><div><strong>Your workspace</strong><span>All your apps, together</span></div></div>
       <p className="mail-nav-caption">YOUR APPS</p>
-      <div className="mail-active-app"><span className="gmail-mark">M</span><strong>Gmail</strong><span className="mail-status-dot" /><span className="mail-active-app-caption">Read only</span></div>
-      <nav className="mail-folders" aria-label="Gmail folders">{folders.map(({ id, name, icon: Icon }) => <button key={id} onClick={() => switchFolder(id)} aria-current={folder === id ? "page" : undefined}><Icon size={18} strokeWidth={1.7} /><span>{name}</span>{id === "inbox" && folder === "inbox" && !loading && unread > 0 && <span className="mail-folder-count" title="Unread messages on this page">{unread}</span>}</button>)}</nav>
+      <div className="mail-active-app"><span className="gmail-mark">M</span><strong>Gmail</strong><span className="mail-status-dot" /><span className="mail-active-app-caption">{canManage ? "Actions enabled" : "Read only"}</span></div>
+      <button className="mail-compose-trigger" disabled={!canManage} onClick={()=>{setComposer("new");setSidebar(false);}}><PenLine size={15}/>Compose email</button>{!canManage&&<a className="mail-enable-actions" href="/api/connect/google?access=manage&return_to=%2Fgmail">Enable sending and Trash</a>}<nav className="mail-folders" aria-label="Gmail folders">{folders.map(({ id, name, icon: Icon }) => <button key={id} onClick={() => switchFolder(id)} aria-current={folder === id ? "page" : undefined}><Icon size={18} strokeWidth={1.7} /><span>{name}</span>{id === "inbox" && folder === "inbox" && !loading && unread > 0 && <span className="mail-folder-count" title="Unread messages on this page">{unread}</span>}</button>)}</nav>
       <div className="mail-label-section"><p className="mail-nav-caption">YOUR LABELS <Tags size={13} /></p>{labels.filter(l => l.type === "user").map((label, index) => <button key={label.id} className="mail-label-link" onClick={() => { const safe = (label.name ?? "").replace(/["\\]/g, ""); setFolder("all"); setSearch(`label:"${safe}"`); setDraft(`label:"${safe}"`); reset(); setSidebar(false); }}><span style={{ background: ["#719b89", "#e1a67d", "#a69ac6", "#7cabc4"][index % 4] }} />{label.name}</button>)}{!labels.some(l => l.type === "user") && <p className="mail-label-note">{labelError ? "Labels unavailable. Refresh to retry." : "Custom Gmail labels appear here."}</p>}</div>
-      <div className="mail-sidebar-bottom"><div className="mail-readonly"><ShieldCheck size={17} /><div><strong>Yours to read.</strong><p>Browsing here never changes your Gmail.</p></div></div><Link href="/dashboard"><Settings2 size={17} />Manage connections<ArrowUpRight size={15} /></Link></div>
+      <div className="mail-sidebar-bottom"><div className="mail-readonly"><ShieldCheck size={17} /><div><strong>Your mail. Your say.</strong><p>Reading keeps mail unread. Changes require your confirmation.</p></div></div><Link href="/dashboard"><Settings2 size={17} />Manage connections<ArrowUpRight size={15} /></Link></div>
     </aside>
     {sidebar && <button className="mail-scrim" aria-label="Close navigation" onClick={() => setSidebar(false)} />}
     <main className={`mail-main ${selected ? "has-selection" : ""}`}>
       <header className="mail-topbar"><div className="mail-breadcrumb"><button className="mail-icon-button mail-menu" onClick={() => setSidebar(true)} aria-label="Open navigation"><PanelLeftClose size={20} /></button><span>Workspace</span><span>/</span><strong>Gmail</strong></div><div className="mail-topbar-right"><Link href="/connect-ai" className="mail-private"><ShieldCheck size={14} />Connect your AI ↗</Link><Link href="/dashboard" aria-label="Your account" className="mail-avatar">You</Link></div></header>
-      <section className="mail-heading"><div><div className="mail-eyebrow">A LITTLE LESS APP SWITCHING</div><h1>Your mail, right here<span>.</span></h1><p>A quieter place to catch up. Search, open, and read your Gmail.</p></div><div className="mail-connection-pill"><span />Read-only access</div></section>
+      <section className="mail-heading"><div><div className="mail-eyebrow">A LITTLE LESS APP SWITCHING</div><h1>Your mail, right here<span>.</span></h1><p>A quieter place to catch up. Read, reply, and catch up with your Gmail.</p></div><div className="mail-connection-pill"><span />{canManage ? "Sending & Trash enabled" : "Read-only access"}</div></section>
+      {permissionError&&<p className="mail-write-notice" role="status">{permissionError}</p>}
       <section className="mail-content" aria-label="Your Gmail">
         <div className="mail-content-top"><div className="mail-content-title"><span className="mail-title-icon"><Inbox size={19} /></span><h2>{search ? "Search results" : title}</h2><span className="mail-small-count">{loading ? "Loading" : `${messages.length} on this page`}</span></div><button className="mail-refresh" onClick={refresh} disabled={loading} aria-label="Refresh emails"><RefreshCw size={15} className={loading ? "mail-spin" : ""} />Refresh</button></div>
         <form className="mail-search" onSubmit={event => { event.preventDefault(); setSearch(draft.trim()); reset(); }}><Search size={18} /><input aria-label="Search emails" placeholder="Search by sender, subject, or a word…" value={draft} maxLength={850} onChange={e => setDraft(e.target.value)} />{draft && <button type="button" className="mail-icon-button" aria-label="Clear search" onClick={() => { setDraft(""); setSearch(""); reset(); }}><X size={15} /></button>}<button type="submit" className="mail-search-submit">Search</button></form>
@@ -100,12 +124,13 @@ export function Mailbox() {
             {!selected ? <div className="mail-reader-empty"><div className="mail-envelope-art"><MailOpen size={42} strokeWidth={1.25} /><span><Check size={14} /></span></div><h3>A little room to read.</h3><p>Select an email to open it here.<br />No new tabs. No distractions.</p><span className="mail-reader-empty-note"><ShieldCheck size={13} />Your emails stay unread in Gmail</span></div> : <>
               <div className="mail-reader-toolbar"><button className="mail-back" onClick={() => { setSelected(null); setMessage(null); }}><ArrowLeft size={16} />Back to mail</button><button className="mail-icon-button" onClick={() => setSelected(null)} aria-label="Close email"><X size={17} /></button></div>
               <div className="mail-reader-content"><div className="mail-message-labels">{heading?.labels.filter(id => id !== "UNREAD").slice(0, 4).map(id => <span key={id}>{labelName(id)}</span>)}</div><h2 ref={readerRef} tabIndex={-1}>{heading?.subject || "(No subject)"}</h2><div className="mail-reader-sender"><span className="mail-sender-avatar tone-0">{senderName(heading?.from ?? "").slice(0, 1).toUpperCase()}</span><div><strong>{senderName(heading?.from ?? "")}</strong><p className="mail-reader-address">{heading?.from}</p>{message?.to && <p className="mail-reader-address">To: {message.to}</p>}<time>{mailDate(heading?.date ?? "", true)}</time></div></div>
-                {reading ? <div className="mail-reading" role="status"><LoaderCircle size={19} className="mail-spin" />Opening your email…</div> : readError ? <div className="mail-read-error" role="alert"><p>{readError}</p><button onClick={() => { setReading(true); setReadError(""); setReadRetry(value => value + 1); }}>Try again</button></div> : message && <><div className="mail-email-body" dir="auto">{message.body || message.note || "This email has no readable body."}</div>{message.truncated && <p className="mail-body-note">This is a long email. Showing the first 50,000 characters.</p>}<div className="mail-reader-footer"><span><ShieldCheck size={13} />Text view · remote images blocked</span><button onClick={async () => { try { await navigator.clipboard.writeText(message.body); setCopied(true); } catch { setCopied(false); } }}>{copied ? "Copied" : "Copy text"}</button></div></>}
+                {reading ? <div className="mail-reading" role="status"><LoaderCircle size={19} className="mail-spin" />Opening your email…</div> : readError ? <div className="mail-read-error" role="alert"><p>{readError}</p><button onClick={() => { setReading(true); setReadError(""); setReadRetry(value => value + 1); }}>Try again</button></div> : message && <><div className="mail-action-toolbar"><button disabled={!canManage||actionBusy} onClick={()=>setComposer("reply")}><Reply size={15}/>Reply</button><button disabled={!canManage||actionBusy} onClick={()=>void changeMessage(message.labels.includes("TRASH")?"restore":"trash")}>{message.labels.includes("TRASH")?<Undo2 size={15}/>:<Trash2 size={15}/ >}{actionBusy?"Preparing...":message.labels.includes("TRASH")?"Restore from Trash":"Move to Trash"}</button>{!canManage&&<a className="mail-enable-actions" href="/api/connect/google?access=manage&return_to=%2Fgmail">Enable sending and Trash</a>}</div>{actionError&&<p className="mail-action-error" role="alert">{actionError}</p>}<div className="mail-email-body" dir="auto">{message.body || message.note || "This email has no readable body."}</div>{message.truncated && <p className="mail-body-note">This is a long email. Showing the first 50,000 characters.</p>}<div className="mail-reader-footer"><span><ShieldCheck size={13} />Text view · remote images blocked</span><button onClick={async () => { try { await navigator.clipboard.writeText(message.body); setCopied(true); } catch { setCopied(false); } }}>{copied ? "Copied" : "Copy text"}</button></div></>}
               </div>
             </>}
           </section>
         </div>
       </section><footer className="mail-page-footer"><span>Less switching. More space to focus.</span><span>Made for your everyday.</span></footer>
     </main>
+    {composer&&<ActionComposer reply={composer==="reply"&&message?.id?{id:message.id,subject:message.subject,from:message.from}:undefined} onClose={()=>setComposer(null)}/>}
   </div>;
 }
