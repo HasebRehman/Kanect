@@ -1,6 +1,6 @@
 import { CodeChallengeMethod } from "google-auth-library";
 import { randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
+import { googleConsentRedirect } from "@/connectors/google/redirect";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { googleClient, gmailScope } from "@/connectors/google/client";
@@ -16,15 +16,11 @@ export async function GET() {
     const client = googleClient();
     const state = randomBytes(32).toString("hex");
     const pkce = await client.generateCodeVerifierAsync();
-    const jar = await cookies();
-    jar.set("kanect-google", encryptToken(JSON.stringify({ state, verifier: pkce.codeVerifier, user: user.id }), user.id), {
-      httpOnly: true, secure: new URL(origin).protocol === "https:", sameSite: "lax", path: "/api/connect/google", maxAge: 600,
-    });
-    const response = NextResponse.redirect(client.generateAuthUrl({
+    const attempt = encryptToken(JSON.stringify({ state, verifier: pkce.codeVerifier, user: user.id }), user.id);
+    const response = googleConsentRedirect(client.generateAuthUrl({
       access_type: "offline", prompt: "consent", scope: [gmailScope], state,
       code_challenge: pkce.codeChallenge, code_challenge_method: CodeChallengeMethod.S256,
-    }));
-    response.headers.set("Cache-Control", "no-store");
+    }), attempt, new URL(origin).protocol === "https:");
     return response;
   } catch {
     return NextResponse.redirect(new URL("/dashboard?connection=setup", origin));

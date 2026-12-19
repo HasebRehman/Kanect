@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
 import { disconnectGmail } from "./actions";
@@ -14,7 +13,7 @@ export async function GmailCard() {
     <p className="mt-2 text-muted-foreground">Read your emails through your assistant. Sending and deleting are disabled.</p>
     <p className="my-4 text-sm">{data?.status === "connected" ? "Connected" : data ? "Reconnect needed" : "Not connected"}</p>
     <div className="flex flex-wrap items-center gap-4">
-      <Link className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" href="/api/connect/google" prefetch={false}>{data ? "Reconnect Gmail" : "Connect Gmail"}</Link>
+      <a className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" href="/api/connect/google">{data ? "Reconnect Gmail" : "Connect Gmail"}</a>
       {data && <form action={disconnectGmail}><Button variant="outline" type="submit">Disconnect Gmail</Button></form>}
     </div>
     <p className="mt-4 text-xs text-muted-foreground">During testing, Google access may expire after 7 days. Use Reconnect Gmail if needed.</p>
