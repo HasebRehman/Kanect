@@ -1,0 +1,18 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { getAuthEnv } from "@/lib/supabase/env";
+
+export async function GET(request: Request) {
+  const code = new URL(request.url).searchParams.get("code");
+  const origin = getAuthEnv().NEXT_PUBLIC_APP_URL;
+  if (code) {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) {
+      const response = NextResponse.redirect(new URL("/dashboard", origin));
+      response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    }
+  }
+  return NextResponse.redirect(new URL("/login?error=callback", origin));
+}
