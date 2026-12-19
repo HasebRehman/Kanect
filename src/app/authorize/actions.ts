@@ -1,4 +1,4 @@
-﻿"use server";
+"use server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -10,7 +10,7 @@ export async function decideConsent(form: FormData) {
   const {data:{user}}=await auth.auth.getUser();
   const id=z.uuid().safeParse(form.get("request"));
   if(!id.success) redirect("/connect-ai?error=expired");
-  if(!user) redirect(`/login?return_to=${encodeURIComponent(`/authorize?request=${id.data}`)}`);
+  if(!user) redirect(`/login?return_to=${encodeURIComponent(`/oauth/consent?request=${id.data}`)}`);
   let target="/connect-ai?error=expired";
   try {
     const service=oauth(); const {request}=await service.request(id.data);

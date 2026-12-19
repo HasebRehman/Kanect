@@ -1,4 +1,4 @@
-﻿import {test,expect} from '@playwright/test';
+import {test,expect} from '@playwright/test';
 test('AI setup shows the shared URL, provider guides and local deployment notice',async({page})=>{
  await page.goto('/connect-ai');
  await expect(page.getByRole('heading',{name:'Your mail. Your favorite AI.'})).toBeVisible();
@@ -8,12 +8,14 @@ test('AI setup shows the shared URL, provider guides and local deployment notice
  await expect(page.getByRole('link',{name:'Sign in',exact:true})).toBeVisible();
 });
 test('invalid authorization requests do not redirect to unregistered destinations',async({page})=>{
- await page.goto('/authorize?request=invalid');
+ await page.goto('/oauth/consent?request=invalid');
  await expect(page.getByRole('heading',{name:'Connection could not start'})).toBeVisible();
  expect(new URL(page.url()).origin).toBe('http://localhost:3000');
 });
 
 test('MCP exposes OAuth discovery and rejects unauthenticated tool calls',async({request})=>{
+ const invalidAuthorization=await request.get('/authorize?request=invalid',{maxRedirects:0});
+ expect(invalidAuthorization.status()).toBe(400);
  const metadata=await request.get('/.well-known/oauth-authorization-server');
  expect(metadata.status()).toBe(200);
  const auth=await metadata.json();expect(auth.code_challenge_methods_supported).toEqual(['S256']);

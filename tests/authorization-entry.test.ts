@@ -1,0 +1,22 @@
+﻿import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { authorizationEntry } from '../src/lib/oauth/authorization-entry.ts';
+import { OAuthError } from '../src/lib/oauth/core.ts';
+import { safeLoginReturn } from '../src/lib/oauth/login-return.ts';
+const id='11111111-1111-4111-8111-111111111111';
+test('OAuth authorization entry returns real HTTP redirects for signed-in and signed-out browsers',async()=>{
+ let starts=0;let checks=0;
+ const service={start:async()=>{starts++;return{id};},request:async()=>{checks++;return{};}} as unknown as Parameters<typeof authorizationEntry>[1]['service'];
+ const deps={origin:'https://kanect.example',service,checkRate:async()=>{},signedIn:async()=>false};
+ const response=await authorizationEntry(new Request('https://kanect.example/authorize?client_id=fixture'),deps);
+ assert.equal(response.status,302);assert.equal(await response.text(),'');
+ const destination=new URL(response.headers.get('location')!);
+ assert.equal(destination.pathname,'/login');
+ assert.equal(destination.searchParams.get('return_to'),`/oauth/consent?request=${id}`);
+ assert.equal(safeLoginReturn(destination.searchParams.get('return_to')),`/oauth/consent?request=${id}`);
+ assert.equal(response.headers.get('cache-control'),'private, no-store');
+ const consent=await authorizationEntry(new Request(`https://kanect.example/authorize?request=${id}`),{...deps,signedIn:async()=>true});
+ assert.equal(consent.status,302);assert.equal(new URL(consent.headers.get('location')!).pathname,'/oauth/consent');
+ assert.equal(starts,1);assert.equal(checks,1);
+ await assert.rejects(()=>authorizationEntry(new Request('https://kanect.example/authorize?client_id=a&client_id=b'),deps),error=>error instanceof OAuthError);
+});

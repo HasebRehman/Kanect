@@ -19,4 +19,4 @@ export async function proxy(request: NextRequest) {
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
-export const config = { matcher: ["/dashboard/:path*", "/login", "/test-tools", "/gmail", "/authorize", "/connect-ai", "/auth/:path*"] };
+export const config = { matcher: ["/dashboard/:path*", "/login", "/test-tools", "/gmail", "/authorize", "/oauth/consent", "/connect-ai", "/auth/:path*"] };

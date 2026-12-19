@@ -1,33 +1,19 @@
-﻿import { Suspense } from "react";
+import { Suspense } from "react";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { issuer, oauth } from "@/lib/oauth/store";
-import { OAuthError } from "@/lib/oauth/core";
-import { rateLimit } from "@/lib/oauth/http";
-import { decideConsent } from "./actions";
+import { oauth } from "@/lib/oauth/store";
+import { decideConsent } from "@/app/authorize/actions";
 
 type Params=Record<string,string|string[]|undefined>;
 async function Consent({searchParams}:{searchParams:Promise<Params>}) {
   const params=await searchParams;
-  let id=typeof params.request==="string"?params.request:undefined;
-  let failure="";
-  if(!id) {
-    try {
-      const input: Record<string,string>={};
-      for(const [key,value] of Object.entries(params)) { if(Array.isArray(value)) throw new OAuthError("invalid_request","Duplicate parameters are not allowed."); if(value!==undefined) input[key]=value; }
-      const requestHeaders=await headers();
-      await rateLimit(new Request(`${issuer()}/authorize`,{headers:new Headers(requestHeaders)}),"authorize",120);
-      id=(await oauth().start(input)).id;
-    } catch(error) { failure=error instanceof OAuthError?error.message:"Unable to start authorization. Check the connection URL and OAuth database migration."; }
-    if(id) redirect(`/authorize?request=${id}`);
-  }
-  if(!id) return <ErrorMessage message={failure || "Invalid authorization request."} />;
+  const id=typeof params.request==="string"?params.request:undefined;
+  if(!id) return <ErrorMessage message="Invalid authorization request. Start again from your AI app." />;
   let details;
   try { details=await oauth().request(id); } catch { return <ErrorMessage message="This connection request expired or is unavailable. Start again from your AI app." />; }
   const auth=await createClient(); const {data:{user}}=await auth.auth.getUser();
-  if(!user) redirect(`/login?return_to=${encodeURIComponent(`/authorize?request=${id}`)}`);
+  if(!user) redirect(`/login?return_to=${encodeURIComponent(`/oauth/consent?request=${id}`)}`);
   const {client,request}=details;
   return <div className="rounded-2xl border bg-white p-8 shadow-sm">
     <p className="text-sm font-semibold text-emerald-700">KANECT · PERMISSION REQUEST</p>

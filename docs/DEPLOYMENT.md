@@ -58,3 +58,9 @@ when a request arrives. The production build is verified without `.env` files or
 app credentials. This does not remove the runtime environment requirements above:
 missing/invalid configuration is reported by variable name, without printing values.
 Set the variables for the Vercel **Production** environment and redeploy after changes.
+
+OAuth authorization starts with a non-streamed `302` response at `/authorize`.
+The permission UI lives at `/oauth/consent`; login returns to that page before
+any code is issued. This lets OAuth clients follow a real Location header rather
+than depending on a JavaScript/RSC redirect inside an HTTP 200 page. After an OAuth
+flow change, reconnect the AI app so it can complete consent and refresh its tools.
