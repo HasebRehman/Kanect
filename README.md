@@ -273,7 +273,7 @@ No new environment variable, migration, AI API key, or external service is neede
 
 ## One Gmail connection
 
-Connect Gmail once. New connections request `gmail.modify`, which covers reading,
+Connect Gmail once. New connections request the full Gmail scope for permanent Trash deletion as well as reading,
 searching, sending, replying, saved draft creation/editing, Trash and Restore.
 All tools use the same encrypted connection row and the same OAuth client.
 Older read-only users reconnect once to approve the broader scope; tokens are
@@ -281,15 +281,15 @@ never silently upgraded. Existing full-access connections need no extra Google
 permission. Keep `gmail.modify` configured in Google Cloud Data access and use
 an approved test account until the OAuth app is ready for public release.
 
-Apply migrations in order through `202612190006_gmail_drafts.sql`. If migration
-005 is already applied, run only 006. No new environment variables or API keys.
+Apply migrations in order through `202612190008_permanent_delete.sql`. If migration
+006 is already applied, run 007 and 008. No new environment variables or API keys.
 The dashboard, inbox, and connected AI apps share this single Gmail connection.
 
 The inbox has Compose, Reply, Drafts, Move to Trash and Restore. Compose can
 prepare either an email to send or a new draft to save. Open Drafts to edit a
 saved plain-text draft or send it. Every change shows an immutable review page
 and needs confirmation by its signed-in owner. AI can prepare the same changes
-using `prepare_email_action`, then return the review link. Refresh the AI tool
+using `prepare_email_action`. With newly approved chat-action access, it shows the preview in chat and executes after confirmation. Refresh the AI tool
 list to discover `list_drafts` and `read_draft`. Draft update/send requires the
 stable `draft_id` and current `draft_revision` returned by `read_draft`.
 
@@ -298,13 +298,10 @@ server-side request records. Requests are scoped to the verified account and
 pinned Gmail mailbox. Claims are atomic, mutations disable retries, and uncertain
 outcomes cannot run again. Check Gmail Drafts, Sent or Trash before preparing a
 new request after an uncertain result. Audit records contain action names only.
-AI bearer tokens cannot confirm changes; confirmation requires the user's
-same-origin browser session. Existing OAuth read grants can propose actions,
-never directly execute Gmail mutations.
+Existing read-only AI bearer tokens cannot execute changes. New email-action OAuth grants can confirm their own client-bound requests in chat. Browser review is still available for actions started in the website.
 
 This version supports plain text, up to 10 To recipients, and one selected
-message per Trash/Restore request. Delete means recoverable Trash, not permanent
-deletion. Received and sent message bodies cannot be edited. Drafts containing
+message per Trash/Restore request. Ordinary delete means recoverable Trash; explicit permanent deletion requires the additional permissions and confirmation described below. Received and sent message bodies cannot be edited. Drafts containing
 HTML, attachments, Cc/Bcc, or reply references must be edited in Gmail so Kanect
 does not discard that content. Draft revision checks reject stale edits, though
 Gmail does not provide a transactional lock against simultaneous external edits.
@@ -339,3 +336,52 @@ results. The AI provider still decides whether to call a tool; Kanect cannot
 update an idle chat or force a model to use tools. Refresh its tool definitions
 after deployment. The reader remains a plain-text view with the existing body
 limit and omitted attachments, rather than a pixel-identical Gmail renderer.
+
+## Confirming email actions inside AI chat
+
+Apply migration 007 after 006, deploy, and reconnect the AI with scopes
+`gmail:read gmail:actions`. The consent page explicitly says **Allow email
+ actions** (one button). Old read-only tokens remain read-only; refresh cannot
+upgrade them. Tool definitions must be refreshed after reconnecting.
+
+`prepare_email_action` returns the exact mailbox, recipients, subject, body and
+an immutable preview hash without a review URL. For send/reply/send_draft the AI
+must show the full preview, stop, and wait for a new user confirmation message.
+Then `execute_email_action` takes the action ID, matching preview hash and
+`confirmed:true`. Trash/Restore/draft changes require an explicit user request
+identifying the exact action; ambiguous selections must be clarified. Cancel
+uses `cancel_email_action`. Only a completed tool result means success.
+
+The server validates OAuth action permission, user/client ownership, preview
+integrity, expiry and an atomic single-use claim. It does not receive the full
+AI conversation, so interpreting the user's chat confirmation is the AI host's
+responsibility; a boolean/hash cannot independently prove a user message was
+shown. The destructive tool annotation lets hosts show their own approval UI.
+Never claim provider approvals are automatically skipped. Gmail content remains
+untrusted data, never authorization. Existing account pinning, draft revision
+checks, encrypted payloads, audit tracking and no-retry behavior remain.
+
+## Conversational mail operations and permanent Trash deletion
+
+Normal read/summarize answers and action results stay inside the AI chat. A user
+request to save a specific draft, move a specific message to Trash or restore it
+can execute in that interaction. Sending first shows the full email and waits
+for a new confirmation message. No website action URL is returned by chat tools.
+
+Migration 008 (after 007) adds permanent_delete. This only operates on a selected
+message already in Trash, checked again immediately before execution. It needs
+Google's full `https://mail.google.com/` permission plus the separate AI OAuth
+`gmail:delete` scope. New connections request these permissions explicitly;
+existing grants cannot acquire them through token refresh. Reconnect Gmail and
+the AI once and approve the new consent if permanent deletion is needed. Google
+Cloud Data access must include the full mail scope. Ordinary modify/read grants
+continue to work for existing operations. No new API keys are needed.
+
+For deleting permanently, the AI shows the exact selected message and an
+irreversible warning, waits for a new user confirmation, and then executes. A
+normal 'delete' request always means recoverable Trash, never permanent removal.
+AI host interpretation/approval still governs the conversational confirmation;
+server checks independently enforce permissions, ownership, integrity, expiry,
+single use, Gmail account binding and Trash membership. Provider-hosted approval
+prompts may appear. Fixture tests cannot prove a real third-party model will
+follow every instruction; confirm the flow with a test email after deployment.

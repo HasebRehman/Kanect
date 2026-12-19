@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { googleClient } from "@/connectors/google/client";
 import { getAuthEnv } from "@/lib/supabase/env";
 import { encryptToken } from "@/lib/token-crypto";
-import { manageScope } from "@/connectors/google/mail-actions-core";
+import { fullMailScope } from "@/connectors/google/mail-actions-core";
 
 export async function GET(request: Request) {
   await connection();
@@ -21,9 +21,9 @@ export async function GET(request: Request) {
     const client = googleClient();
     const state = randomBytes(32).toString("hex");
     const pkce = await client.generateCodeVerifierAsync();
-    const attempt = encryptToken(JSON.stringify({ state, verifier: pkce.codeVerifier, user: user.id, return_to: returnTo, manage: true }), user.id);
+    const attempt = encryptToken(JSON.stringify({ state, verifier: pkce.codeVerifier, user: user.id, return_to: returnTo, manage: true, permanent: true }), user.id);
     const response = googleConsentRedirect(client.generateAuthUrl({
-      access_type: "offline", prompt: "consent", scope: [manageScope], state,
+      access_type: "offline", prompt: "consent", scope: [fullMailScope], state,
       code_challenge: pkce.codeChallenge, code_challenge_method: CodeChallengeMethod.S256,
     }), attempt, new URL(origin).protocol === "https:");
     return response;

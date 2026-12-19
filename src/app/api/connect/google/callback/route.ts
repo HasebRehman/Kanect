@@ -8,9 +8,9 @@ import { adminClient } from "@/lib/supabase/admin";
 import { getAuthEnv } from "@/lib/supabase/env";
 import { encryptToken, decryptToken } from "@/lib/token-crypto";
 import { googleClient, gmailScope } from "@/connectors/google/client";
-import { manageScope } from "@/connectors/google/mail-actions-core";
+import { manageScope, fullMailScope } from "@/connectors/google/mail-actions-core";
 
-const attemptSchema = z.object({ state: z.string().length(64), verifier: z.string().min(32), user: z.uuid(), manage: z.boolean().default(false), return_to: z.string().refine(value=>!!safeSetupReturn(value)).optional() });
+const attemptSchema = z.object({ state: z.string().length(64), verifier: z.string().min(32), user: z.uuid(), manage: z.boolean().default(false), permanent:z.boolean().default(false), return_to: z.string().refine(value=>!!safeSetupReturn(value)).optional() });
 export async function GET(request: Request) {
   await connection();
   const origin = getAuthEnv().NEXT_PUBLIC_APP_URL;
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     const client = googleClient();
     const { tokens } = await client.getToken({ code, codeVerifier: saved.verifier });
     const scopes = (tokens.scope ?? "").split(" ");
-    if (!(saved.manage ? scopes.includes(manageScope) : scopes.includes(gmailScope) || scopes.includes(manageScope)) || !tokens.access_token || !tokens.refresh_token) return finish("permission");
+    if (!(saved.permanent ? scopes.includes(fullMailScope) : saved.manage ? scopes.includes(manageScope)||scopes.includes(fullMailScope) : scopes.includes(gmailScope) || scopes.includes(manageScope)||scopes.includes(fullMailScope)) || !tokens.access_token || !tokens.refresh_token) return finish("permission");
     const db = adminClient();
     const { error } = await db.from("connections").upsert({
       user_id: user.id, provider: "google", service: "gmail", scopes,

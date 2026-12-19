@@ -2,6 +2,12 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 export const READ_SCOPE = "gmail:read";
+export const ACTION_SCOPE = "gmail:actions";
+export const EMAIL_SCOPE = `${READ_SCOPE} ${ACTION_SCOPE}`;
+export const DELETE_SCOPE="gmail:delete";
+export const ALL_EMAIL_SCOPE=`${EMAIL_SCOPE} ${DELETE_SCOPE}`;
+export const scopeSchema = z.string().transform(value => [...new Set(value.trim().split(/\s+/))].sort((a,b)=>[READ_SCOPE,ACTION_SCOPE,DELETE_SCOPE].indexOf(a)-[READ_SCOPE,ACTION_SCOPE,DELETE_SCOPE].indexOf(b)).join(" ")).refine(value => value === READ_SCOPE || value === EMAIL_SCOPE || value===ALL_EMAIL_SCOPE, "Unsupported email scope.");
+export function canExecuteMail(scope: string) { return scope.split(" ").includes(ACTION_SCOPE); }
 export const ACCESS_SECONDS = 3600;
 export const REFRESH_SECONDS = 30 * 24 * 3600;
 export function digest(value: string) { return createHash("sha256").update(value).digest("hex"); }
@@ -29,7 +35,7 @@ export const registrationSchema = z.object({
 export const authorizationSchema = z.object({
   client_id: z.string().min(1).max(200), redirect_uri: redirectSchema, response_type: z.literal("code"),
   code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code_challenge_method: z.literal("S256"),
-  state: z.string().max(2048).optional(), scope: z.literal(READ_SCOPE).default(READ_SCOPE), resource: z.string().max(2048),
+  state: z.string().max(2048).optional(), scope: scopeSchema.default(ALL_EMAIL_SCOPE), resource: z.string().max(2048),
 });
 export type OAuthClient = { client_id: string; client_name: string; redirect_uris: string[]; token_endpoint_auth_method: string; secret_hash: string | null };
 export type AuthRequest = z.infer<typeof authorizationSchema> & { id: string; expires_at: string; consumed_at: string | null };
@@ -45,6 +51,7 @@ export interface OAuthRepository {
   getCode(hash: string): Promise<AuthCode | null>;
   exchangeCode(hash: string, clientId: string, pair: TokenPair): Promise<boolean>;
   rotateRefresh(hash: string, clientId: string, resource: string, pair: TokenPair): Promise<boolean>;
+  refreshScope(hash: string, clientId: string, resource: string): Promise<string | null>;
   authenticate(hash: string, resource: string): Promise<Identity | null>;
   revoke(hash: string, clientId: string): Promise<void>;
 }
@@ -116,9 +123,13 @@ export function oauthService(repo: OAuthRepository, issuer: string) {
         const code = await repo.getCode(digest(form.code ?? ""));
         if (!verifier.success || !code || code.consumed_at || Date.parse(code.expires_at) <= Date.now() || code.client_id !== form.client_id || code.redirect_uri !== form.redirect_uri || code.resource !== resource || code.code_challenge !== pkceChallenge(verifier.data)) throw new OAuthError("invalid_grant", "Authorization code or PKCE verifier is invalid or expired.");
         if (!await repo.exchangeCode(code.code_hash, form.client_id, tokens.stored)) throw new OAuthError("invalid_grant", "Authorization code was already used.");
+        tokens.response.scope = code.scope;
       } else if (form.grant_type === "refresh_token") {
-        if (form.scope && form.scope !== READ_SCOPE) throw new OAuthError("invalid_scope", "Only read access is supported.");
+        const existingScope = await repo.refreshScope(digest(form.refresh_token ?? ""), form.client_id, resource);
+        if (!existingScope) throw new OAuthError("invalid_grant", "Reconnect your AI app.");
+        if (form.scope && (!scopeSchema.safeParse(form.scope).success || form.scope.split(" ").some(s=>!existingScope.split(" ").includes(s)))) throw new OAuthError("invalid_scope", "Reconnect and approve email actions; refresh cannot upgrade access.");
         if (!await repo.rotateRefresh(digest(form.refresh_token ?? ""), form.client_id, resource, tokens.stored)) throw new OAuthError("invalid_grant", "Refresh token is invalid, expired, or already used. Reconnect your AI app.");
+        tokens.response.scope = existingScope;
       } else throw new OAuthError("unsupported_grant_type", "Use authorization_code or refresh_token.");
       return tokens.response;
     },

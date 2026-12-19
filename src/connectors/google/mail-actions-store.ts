@@ -5,12 +5,12 @@ import { adminClient } from "@/lib/supabase/admin";
 import { getAppOrigin } from "@/lib/supabase/env";
 import { encryptToken, decryptToken } from "@/lib/token-crypto";
 import { getGmailClient } from "./tokens";
-import { actionIdInput, prepareInput, prepareMailAction, executeMailAction, manageScope, MailActionError, type PreparedMailAction, type MailActionPreview } from "./mail-actions-core";
+import { actionIdInput, prepareInput, prepareMailAction, executeMailAction, hasMailManagement, fullMailScope, MailActionError, type PreparedMailAction, type MailActionPreview } from "./mail-actions-core";
 
 // Only create this service with a server-verified session/OAuth user, never a tool argument.
-export function mailActions(userId: string) {
+export function mailActions(userId: string, clientId?: string) {
   const db = adminClient();
-  const own = () => db.from("mail_actions").select("*").eq("user_id", userId);
+  const own = () => {const query=db.from("mail_actions").select("*").eq("user_id",userId);return clientId?query.eq("client_id",clientId):query;};
   async function capability(includeMailbox = false) {
     const { data, error } = await db.from("connections").select("scopes,status").eq("user_id", userId).eq("provider", "google").eq("service", "gmail").maybeSingle();
     if (error) throw new MailActionError("Gmail permissions could not be checked. Try again.");
@@ -18,10 +18,12 @@ export function mailActions(userId: string) {
     if (includeMailbox && data?.status === "connected") {
       try { const profile = await gmail({version:"v1",auth:await getGmailClient(userId)}).users.getProfile({userId:"me"}); mailboxEmail=profile.data.emailAddress??null; } catch { /* Metadata remains available when Google is temporarily unavailable. */ }
     }
-    return { can_manage: data?.status === "connected" && data.scopes.includes(manageScope), ...(includeMailbox ? {mailbox_email:mailboxEmail} : {}) };
+    return { can_manage: data?.status === "connected" && hasMailManagement(data.scopes), can_permanent_delete:data?.status==="connected"&&data.scopes.includes(fullMailScope), ...(includeMailbox ? {mailbox_email:mailboxEmail} : {}) };
   }
-  async function api() {
-    if (!(await capability()).can_manage) throw new MailActionError("Reconnect Gmail once from Kanect to enable all email features, then try again.");
+  async function api(permanent=false) {
+    const permissions=await capability();
+    if(permanent&&!permissions.can_permanent_delete)throw new MailActionError("Google has not authorized permanent deletion. Reconnect Gmail once and approve the full mail permission, then ask again.");
+    if (!permissions.can_manage) throw new MailActionError("Reconnect Gmail once from Kanect to enable all email features, then try again.");
     try { return gmail({ version: "v1", auth: await getGmailClient(userId) }); }
     catch { throw new MailActionError("Reconnect Gmail from your Kanect dashboard, then try again."); }
   }
@@ -37,8 +39,9 @@ export function mailActions(userId: string) {
   }
   async function prepare(input: unknown) {
     const args = prepareInput.parse(input);
+    const requestKey=clientId?createHash("sha256").update(`${clientId}:${args.request_id}`).digest("hex"):args.request_id;
     const hash = createHash("sha256").update(JSON.stringify(args.action)).digest("hex");
-    const existing = await own().eq("request_id", args.request_id).maybeSingle();
+    const existing = await own().eq("request_id", requestKey).maybeSingle();
     if (existing.error) throw new MailActionError("Email actions are unavailable. Apply the mail actions database migration.");
     if (existing.data) {
       if (existing.data.input_hash !== hash) throw new MailActionError("That request key belongs to a different action. Use a new request key.");
@@ -46,11 +49,11 @@ export function mailActions(userId: string) {
     }
     const { count, error: countError } = await db.from("mail_actions").select("id", { count: "exact", head: true }).eq("user_id", userId).gt("created_at", new Date(Date.now() - 3600_000).toISOString());
     if (countError || (count ?? 0) >= 60) throw new MailActionError("Too many email action requests. Please try again later.");
-    const action = await prepareMailAction(await api(), args.action);
-    const { data, error } = await db.from("mail_actions").insert({ user_id: userId, request_id: args.request_id, input_hash: hash, kind: action.kind, payload_enc: encryptToken(JSON.stringify(action), `${userId}:mail-action`) }).select("*").single();
+    const action = await prepareMailAction(await api(args.action.kind==="permanent_delete"), args.action);
+    const { data, error } = await db.from("mail_actions").insert({ user_id: userId, request_id: requestKey, input_hash: hash, ...(clientId?{client_id:clientId}:{}), kind: action.kind, payload_enc: encryptToken(JSON.stringify(action), `${userId}:mail-action`) }).select("*").single();
     if (error) {
       // A simultaneous retry may have inserted the same immutable request.
-      const raced = await own().eq("request_id", args.request_id).maybeSingle();
+      const raced = await own().eq("request_id", requestKey).maybeSingle();
       if (raced.data?.input_hash === hash) return preview(raced.data);
       throw new MailActionError("The action could not be saved. No email was changed.");
     }
@@ -58,7 +61,8 @@ export function mailActions(userId: string) {
   }
   async function confirm(id: string) {
     actionIdInput.parse({ action_id: id });
-    const client = await api();
+    const approvedPreview=await get(id); // Owner/client binding is checked before the atomic claim.
+    const client = await api(approvedPreview.action.kind==="permanent_delete");
     // Compare-and-set is atomic across double clicks, processes, and requests.
     const { data, error } = await db.from("mail_actions").update({ status: "executing" }).eq("id", id).eq("user_id", userId).eq("status", "pending").gt("expires_at", new Date().toISOString()).select("*").maybeSingle();
     if (error) throw new MailActionError("This action could not be confirmed. No email was changed.");
@@ -82,6 +86,7 @@ export function mailActions(userId: string) {
   }
   async function reject(id: string) {
     actionIdInput.parse({ action_id: id });
+    if(clientId) await get(id);
     const { error } = await db.from("mail_actions").update({ status: "rejected" }).eq("id", id).eq("user_id", userId).eq("status", "pending");
     if (error) throw new MailActionError("Could not cancel this action. Try again.");
     return get(id);

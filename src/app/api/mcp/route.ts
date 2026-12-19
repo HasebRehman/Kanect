@@ -7,7 +7,8 @@ import { getGmailClient } from "@/connectors/google/tokens";
 import { gmailTools } from "@/connectors/google/gmail";
 import { handleMcpRequest, ToolError } from "@/lib/mcp/server";
 import { issuer, oauth } from "@/lib/oauth/store";
-import { READ_SCOPE } from "@/lib/oauth/core";
+import { ALL_EMAIL_SCOPE, DELETE_SCOPE, canExecuteMail, scopeSchema } from "@/lib/oauth/core";
+import { chatPreview, confirmChatAction } from "@/lib/mcp/chat-actions";
 import { mailActions } from "@/connectors/google/mail-actions-store";
 
 function allowedOrigin(origin: string | null) {
@@ -18,17 +19,17 @@ function headersFor(request: Request) {
   return {"Cache-Control":"private, no-store","Access-Control-Allow-Origin":request.headers.get("origin") ?? "*",Vary:"Origin","Access-Control-Expose-Headers":"WWW-Authenticate, MCP-Session-Id"};
 }
 function unauthorized(request: Request) {
-  return Response.json({error:"Sign in to Kanect or authorize this AI app through OAuth."},{status:401,headers:{...headersFor(request),"WWW-Authenticate":`Bearer resource_metadata="${issuer()}/.well-known/oauth-protected-resource", scope="${READ_SCOPE}"`}});
+  return Response.json({error:"Sign in to Kanect or authorize this AI app through OAuth."},{status:401,headers:{...headersFor(request),"WWW-Authenticate":`Bearer resource_metadata="${issuer()}/.well-known/oauth-protected-resource", scope="${ALL_EMAIL_SCOPE}"`}});
 }
 async function identity(request: Request) {
   const authorization=request.headers.get("authorization");
   if(authorization) {
     if(!authorization.startsWith("Bearer kaccess_") || authorization.length>512) return undefined;
     const identity=await oauth().authenticate(authorization.slice(7));
-    return identity?.scope===READ_SCOPE?identity.user_id:undefined;
+    return identity&&scopeSchema.safeParse(identity.scope).success?{userId:identity.user_id,clientId:identity.client_id,canExecute:canExecuteMail(identity.scope),canDelete:identity.scope.split(" ").includes(DELETE_SCOPE)}:undefined;
   }
   const auth=await createClient(); const {data,error}=await auth.auth.getUser();
-  return error?undefined:data.user?.id;
+  return error||!data.user?undefined:{userId:data.user.id,clientId:undefined,canExecute:false,canDelete:false};
 }
 async function handle(request: Request) {
   await connection();
@@ -37,13 +38,14 @@ async function handle(request: Request) {
   try { userId=await identity(request); } catch { return Response.json({error:"AI authorization is unavailable. Please try again."},{status:503,headers:headersFor(request)}); }
   if(!userId) return unauthorized(request);
   if(request.method!=="POST") return new Response(null,{status:405,headers:{...headersFor(request),Allow:"POST, OPTIONS"}});
-  const id=userId;
-  const actions=mailActions(id);
+  const actor=userId;
+  const id=actor.userId;
+  const actions=mailActions(id,actor.clientId);
   const response=await handleMcpRequest(request,{
     actions:{prepare:async input=>{
       const pending=await actions.prepare(input);
-      return {action_id:pending.id,status:pending.status,review_url:pending.review_url,expires_at:pending.expires_at,preview:pending.action,note:"Nothing is sent or moved until you open this link and confirm in Kanect."};
-    },status:async actionId=>{const action=await actions.get(actionId);return{action_id:action.id,status:action.status,expires_at:action.expires_at,review_url:action.review_url};}},
+      return chatPreview(pending,actor.canExecute,actor.canDelete);
+    },execute:input=>confirmChatAction(input,actor.canExecute,actions,actor.canDelete),cancel:async actionId=>{const action=await actions.reject(actionId);return{action_id:action.id,status:action.status};},status:async actionId=>{const action=await actions.get(actionId);return{action_id:action.id,status:action.status,expires_at:action.expires_at};}},
     tools:async()=>{
       let client;
       try {client=await getGmailClient(id);} catch {throw new ToolError("Connect or reconnect Gmail from your Kanect dashboard, then try again.");}

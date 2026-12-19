@@ -61,8 +61,11 @@ test('database action claims are single-use, scoped, expiring, and inaccessible 
   try{
     await db.exec("create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql as $$select null::uuid$$;");
     await db.exec(await readFile(new URL('../supabase/migrations/202612190003_audit_log.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/202612190004_mcp_oauth.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/202612190005_mail_actions.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/202612190006_gmail_drafts.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/202612190007_chat_actions.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/202612190008_permanent_delete.sql',import.meta.url),'utf8'));
     const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
     await db.query('insert into auth.users values($1),($2)',[a,b]);
     const row=(await db.query<{id:string}>("insert into mail_actions(user_id,request_id,input_hash,kind,payload_enc) values($1,'fixture-request','hash','send','encrypted-fixture') returning id",[a])).rows[0];

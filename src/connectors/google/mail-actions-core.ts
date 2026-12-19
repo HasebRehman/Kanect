@@ -3,6 +3,8 @@ import type { gmail_v1 } from "googleapis/build/src/apis/gmail/v1.js";
 import { editableDraft } from "./drafts.ts";
 
 export const manageScope = "https://www.googleapis.com/auth/gmail.modify";
+export const fullMailScope = "https://mail.google.com/";
+export function hasMailManagement(scopes:string[]){return scopes.includes(manageScope)||scopes.includes(fullMailScope);}
 const messageId = z.string().regex(/^[a-zA-Z0-9_-]{1,256}$/);
 const body = z.string().min(1).max(20000);
 const subject = z.string().trim().max(200).refine(s => !/[\r\n\x00-\x1f]/.test(s), "Subject must be one line.");
@@ -14,6 +16,7 @@ export const actionInput = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("reply"), message_id: messageId, body }).strict(),
   z.object({ kind: z.literal("trash"), message_id: messageId }).strict(),
   z.object({ kind: z.literal("restore"), message_id: messageId }).strict(),
+  z.object({ kind: z.literal("permanent_delete"), message_id: messageId }).strict(),
 ]);
 export const prepareInput = z.object({ request_id: z.string().regex(/^[a-zA-Z0-9_-]{8,100}$/).describe("Unique request key. Reuse for retries of this exact action."), action: actionInput }).strict();
 export const actionIdInput = z.object({ action_id: z.uuid() }).strict();
@@ -40,6 +43,7 @@ export async function prepareMailAction(api: gmail_v1.Gmail, input: MailActionIn
     return action.kind === "update_draft" ? { ...action, mailbox, thread_id: data.message?.threadId ?? undefined } : { ...action, mailbox, to: draft.to_addresses, subject: draft.subject, body: draft.body };
   }
   const { data } = await api.users.messages.get({ userId: "me", id: action.message_id, format: "metadata", metadataHeaders: ["From", "Reply-To", "Subject", "Message-ID"] });
+  if(action.kind==="permanent_delete"&&!data.labelIds?.includes("TRASH"))throw new MailActionError("Permanent deletion is only available for messages already in Trash. Move this message to Trash first.");
   const header = (name: string) => data.payload?.headers?.find(h => h.name?.toLowerCase() === name)?.value ?? "";
   const base = { kind: action.kind, mailbox, message_id: action.message_id, subject: header("subject").slice(0, 500), from: header("from").slice(0, 500) };
   if (action.kind !== "reply") return base;
@@ -94,6 +98,12 @@ export async function executeMailAction(api: gmail_v1.Gmail, action: PreparedMai
     return { message_id: data.id ?? null };
   }
   const id = messageId.parse(action.message_id);
+  if(action.kind==="permanent_delete"){
+    const {data}=await api.users.messages.get({userId:"me",id,format:"minimal"});
+    if(!data.labelIds?.includes("TRASH"))throw new MailActionError("This message is no longer in Trash. Permanent deletion was stopped.");
+    await api.users.messages.delete({userId:"me",id},{retry:false});
+    return {message_id:id};
+  }
   if (action.kind === "trash") await api.users.messages.trash({ userId: "me", id }, { retry: false });
   else if (action.kind === "restore") await api.users.messages.untrash({ userId: "me", id }, { retry: false });
   else throw new MailActionError("Unsupported email action.");

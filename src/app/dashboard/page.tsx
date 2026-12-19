@@ -7,7 +7,7 @@ import { signOut } from "@/app/auth/actions";
 import { disconnectGmail } from "@/connectors/google/actions";
 import { DashboardView, DashboardSkeleton, type DashboardProps } from "./dashboard-view";
 import "./dashboard.css";
-import { manageScope } from "@/connectors/google/mail-actions-core";
+import { hasMailManagement } from "@/connectors/google/mail-actions-core";
 
 type SearchParams=Promise<{connection?:string}>;
 const messages:Record<string,{message:string;success:boolean}>={
@@ -34,7 +34,7 @@ async function Account({searchParams}:{searchParams:SearchParams}){
   const firstName=fullName.trim().split(/\s+/)[0]||user.email?.split("@")[0]||"there";
   const initials=fullName.trim()?fullName.trim().split(/\s+/).slice(0,2).map((word:string)=>word[0]).join("").toUpperCase():firstName.slice(0,2).toUpperCase();
   const gmailStatus:DashboardProps["gmailStatus"]=gmail.error?"unavailable":!gmail.data?"missing":gmail.data.status==="connected"?"connected":"reconnect";
-  return <DashboardView canManage={gmailStatus==="connected"&&gmail.data?.scopes.includes(manageScope)} email={user.email??"Your account"} firstName={firstName} initials={initials} gmailStatus={gmailStatus} aiConnections={grants.error?null:grants.count??0} profileReady={!profile.error&&!!profile.data} notice={params.connection?messages[params.connection]:undefined}
+  return <DashboardView canManage={gmailStatus==="connected"&&hasMailManagement(gmail.data?.scopes??[])} email={user.email??"Your account"} firstName={firstName} initials={initials} gmailStatus={gmailStatus} aiConnections={grants.error?null:grants.count??0} profileReady={!profile.error&&!!profile.data} notice={params.connection?messages[params.connection]:undefined}
     signOutControl={<form action={signOut}><button className="dash-signout" type="submit" title="Sign out" aria-label="Sign out"><LogOut size={16}/><span>Sign out</span></button></form>}
     disconnectControl={<form action={disconnectGmail}><button className="dash-disconnect" type="submit"><Unplug size={13}/>Disconnect Gmail</button></form>}
   />;

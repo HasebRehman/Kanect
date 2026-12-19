@@ -21,6 +21,7 @@ export async function testDatabase() {
     async getCode(hash) {return (await db.query<AuthCode>('select * from mcp_auth_codes where code_hash=$1',[hash])).rows[0]??null;},
     async exchangeCode(hash,client,pair) {return (await db.query<{ok:boolean}>('select mcp_exchange_code($1,$2,$3,$4,$5,$6) as ok',[hash,client,...pairParams(pair)])).rows[0].ok;},
     async rotateRefresh(hash,client,resource,pair) {return (await db.query<{ok:boolean}>('select mcp_rotate_refresh($1,$2,$3,$4,$5,$6,$7) as ok',[hash,client,resource,...pairParams(pair)])).rows[0].ok;},
+    async refreshScope(hash,client,resource) {return (await db.query<{scope:string}>("select g.scope from mcp_tokens t join mcp_grants g on g.id=t.grant_id where t.token_hash=$1 and t.kind='refresh' and t.revoked_at is null and t.expires_at>now() and g.client_id=$2 and g.resource=$3 and g.revoked_at is null and g.expires_at>now()",[hash,client,resource])).rows[0]?.scope??null;},
     async authenticate(hash,resource) {return (await db.query<Identity>('select * from mcp_authenticate($1,$2)',[hash,resource])).rows[0]??null;},
     async revoke(hash,client) {await db.query('select mcp_revoke($1,$2)',[hash,client]);},
   };
