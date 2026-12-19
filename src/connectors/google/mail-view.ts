@@ -11,6 +11,6 @@ export function mailDate(value: string, full = false) {
   return date.toLocaleString("en-US", full ? { dateStyle: "medium", timeStyle: "short" } : { month: "short", day: "numeric" });
 }
 export function folderQuery(folder: string, search: string) {
-  const folders: Record<string, string> = { trash: "in:trash", inbox: "in:inbox", unread: "is:unread", starred: "is:starred", sent: "in:sent", all: "in:anywhere -in:trash -in:spam" };
-  return [folders[folder] ?? "in:inbox", search.trim()].filter(Boolean).join(" ");
+  const folders: Record<string, string> = { everything: "in:anywhere", spam: "in:spam", primary: "in:inbox category:primary", promotions: "category:promotions", social: "category:social", updates: "category:updates", trash: "in:trash", inbox: "in:inbox", unread: "is:unread", starred: "is:starred", sent: "in:sent", all: "in:anywhere -in:trash -in:spam" };
+  return search.trim() ? `in:anywhere (${search.trim()})` : folders[folder] ?? "in:anywhere";
 }

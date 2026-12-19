@@ -11,10 +11,14 @@ import { actionIdInput, prepareInput, prepareMailAction, executeMailAction, mana
 export function mailActions(userId: string) {
   const db = adminClient();
   const own = () => db.from("mail_actions").select("*").eq("user_id", userId);
-  async function capability() {
+  async function capability(includeMailbox = false) {
     const { data, error } = await db.from("connections").select("scopes,status").eq("user_id", userId).eq("provider", "google").eq("service", "gmail").maybeSingle();
     if (error) throw new MailActionError("Gmail permissions could not be checked. Try again.");
-    return { can_manage: data?.status === "connected" && data.scopes.includes(manageScope) };
+    let mailboxEmail: string | null = null;
+    if (includeMailbox && data?.status === "connected") {
+      try { const profile = await gmail({version:"v1",auth:await getGmailClient(userId)}).users.getProfile({userId:"me"}); mailboxEmail=profile.data.emailAddress??null; } catch { /* Metadata remains available when Google is temporarily unavailable. */ }
+    }
+    return { can_manage: data?.status === "connected" && data.scopes.includes(manageScope), ...(includeMailbox ? {mailbox_email:mailboxEmail} : {}) };
   }
   async function api() {
     if (!(await capability()).can_manage) throw new MailActionError("Reconnect Gmail once from Kanect to enable all email features, then try again.");

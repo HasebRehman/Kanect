@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     const current = await service();
     if (!current) return Response.json({ error: "Sign in to Kanect to continue." }, { status: 401, headers });
     const id = new URL(request.url).searchParams.get("id");
-    return Response.json({ email: current.email, ...await current.actions.capability(), ...(id ? { pending: await current.actions.get(id) } : {}) }, { headers });
+    return Response.json({ email: current.email, ...await current.actions.capability(!id), ...(id ? { pending: await current.actions.get(id) } : {}) }, { headers });
   } catch (error) { return failure(error); }
 }
 export async function POST(request: Request) {

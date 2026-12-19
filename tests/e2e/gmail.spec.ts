@@ -66,3 +66,27 @@ test('custom label navigation builds a label search', async ({ page }, testInfo)
   await request;
   await expect(page.getByRole('textbox',{name:'Search emails'})).toHaveValue('label:"Projects"');
 });
+
+test('Everything refreshes new arrivals, keeps the reader open, and preserves older pages',async({page})=>{
+  await page.clock.install();
+  let newest='First arrival';const queries:string[]=[];
+  await page.route('**/api/mcp',route=>{
+    const call=route.request().postDataJSON();const args=call.params.arguments;
+    let data;
+    if(call.params.name==='list_labels')data={labels:[]};
+    else if(call.params.name==='read_email')data={...messages[0],body:'Keep this reader open.',to:'you@example.com'};
+    else {queries.push(args.query);data={messages:args.page_token?[{...messages[1],id:'older',subject:'Older page message'}]:[{...messages[0],id:newest==="First arrival"?"email-one":newest==="Second arrival"?"email-new-two":"email-new-three",subject:newest}],next_page_token:args.page_token?null:'older-page'};}
+    return route.fulfill({json:{jsonrpc:'2.0',id:call.id,result:{content:[{type:'text',text:JSON.stringify(data)}]}}});
+  });
+  await page.goto('/gmail');await expect(page.getByText('First arrival',{exact:true})).toBeVisible();expect(queries[0]).toBe('in:anywhere');
+  await page.getByRole('button',{name:/Ayesha/}).click();await expect(page.getByText('Keep this reader open.',{exact:true})).toBeVisible();
+  newest='Second arrival';await page.clock.fastForward(30000);
+  await expect(page.getByText('Keep this reader open.',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Back to mail'}).click();await expect(page.getByText('Second arrival',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Next page'}).click();await expect(page.getByText('Older page message',{exact:true})).toBeVisible();
+  newest='Third arrival';await page.clock.fastForward(30000);
+  await expect(page.getByRole('button',{name:'New mail available - show latest'})).toBeVisible();
+  await expect(page.getByText('Older page message',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'New mail available - show latest'}).click();
+  await expect(page.getByText('Third arrival',{exact:true})).toBeVisible();
+});

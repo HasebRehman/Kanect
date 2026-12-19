@@ -314,3 +314,28 @@ the migrations and Google consent, create a harmless draft to your own address,
 edit it, send it, then Trash and Restore that test email. Test AI preparation
 after deploying and refreshing tools. Local tests do not verify live delivery
 or external AI provider behavior.
+
+## Complete mailbox browsing and freshness
+
+The inbox opens Everything (`in:anywhere`) including Spam and Trash, with up to
+50 messages per page. Next/Previous reaches older messages; this is pagination,
+not a mailbox-wide 50-message limit. All mail keeps Gmail's normal exclusion of
+Spam/Trash; explicit Spam, Trash, Primary, Promotions, Social and Updates views
+are available. Submitted searches span all folders and keep the user's explicit
+query filters. Messages use Gmail's internal received timestamp when available.
+The page shows the actual connected Gmail address when Google can return it.
+
+While visible, the page checks every 30 seconds and on focus/network return.
+Background checks preserve the open reader and pause while composing or making
+an action. On older pages, a new-arrival button returns to the latest page without
+shifting the page being read. Failed checks keep displayed data and show a retry
+notice. This is polling, not instantaneous push; closed/background tabs do not
+continuously sync. No new Google Pub/Sub setup or database migration is needed.
+
+AI search calls query Gmail directly each time, independently of website state.
+Results include fetched_at, complete, and next_page_token. Instructions require a
+fresh call for each new current-mail question and pagination before claiming all
+results. The AI provider still decides whether to call a tool; Kanect cannot
+update an idle chat or force a model to use tools. Refresh its tool definitions
+after deployment. The reader remains a plain-text view with the existing body
+limit and omitted attachments, rather than a pixel-identical Gmail renderer.
