@@ -44,3 +44,12 @@ next-env.d.ts
 
 /test-results/
 /playwright-report/
+
+# Private credentials and local CLI configuration
+*.key
+*.p12
+*.pfx
+/.aws/
+/.npmrc
+/credentials.json
+/service-account*.json
