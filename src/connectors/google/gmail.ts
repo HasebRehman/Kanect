@@ -2,6 +2,7 @@ import { todaySearch, validTimezone } from "./mail-time.ts";
 import { convert } from "html-to-text";
 import { z } from "zod";
 import type { gmail_v1 } from "googleapis/build/src/apis/gmail/v1.js";
+import { draftsInput, draftIdInput, editableDraft } from "./drafts.ts";
 
 export const searchInput = z.object({
   query: z.string().trim().min(1).max(1000).describe("Gmail search query, for example is:unread"),
@@ -39,6 +40,21 @@ export function formatMessage(message: gmail_v1.Schema$Message) {
 }
 export function gmailTools(gmail: gmail_v1.Gmail) {
   return {
+    async list_drafts(input: z.infer<typeof draftsInput>) {
+      const args = draftsInput.parse(input);
+      const { data } = await gmail.users.drafts.list({ userId: "me", q: args.query || undefined, maxResults: args.max_results, pageToken: args.page_token });
+      const messages = await Promise.all((data.drafts ?? []).map(async draft => {
+        const { data } = await gmail.users.drafts.get({ userId: "me", id: draft.id!, format: "metadata" });
+        const message = formatMessage(data.message ?? {});
+        return { id: message.id, draft_id: draft.id!, thread_id: message.thread_id, subject: message.subject, from: message.from, date: message.date, snippet: message.snippet, labels: message.labels };
+      }));
+      return { messages, next_page_token: data.nextPageToken ?? null, result_size_estimate: data.resultSizeEstimate ?? 0 };
+    },
+    async read_draft(input: z.infer<typeof draftIdInput>) {
+      const args = draftIdInput.parse(input);
+      const { data } = await gmail.users.drafts.get({ userId: "me", id: args.draft_id, format: "full" });
+      return editableDraft(data);
+    },
     async search_emails(input: z.infer<typeof searchInput>) {
       const args = searchInput.parse(input);
       const { data } = await gmail.users.messages.list({ userId: "me", q: args.period === "today" ? `(${args.query}) ${todaySearch(args.timezone!)}` : args.query, maxResults: args.max_results, pageToken: args.page_token, ...(/(?:^|[\s(])(?:in|label):(?:spam|trash|anywhere)\b/i.test(args.query) ? { includeSpamTrash: true } : {}) });

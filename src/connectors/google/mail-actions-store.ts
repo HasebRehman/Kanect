@@ -17,7 +17,7 @@ export function mailActions(userId: string) {
     return { can_manage: data?.status === "connected" && data.scopes.includes(manageScope) };
   }
   async function api() {
-    if (!(await capability()).can_manage) throw new MailActionError("Enable sending and Trash in your Kanect Gmail page first, then try again.");
+    if (!(await capability()).can_manage) throw new MailActionError("Reconnect Gmail once from Kanect to enable all email features, then try again.");
     try { return gmail({ version: "v1", auth: await getGmailClient(userId) }); }
     catch { throw new MailActionError("Reconnect Gmail from your Kanect dashboard, then try again."); }
   }
@@ -73,7 +73,7 @@ export function mailActions(userId: string) {
       return await get(id);
     } catch {
       await db.from("mail_actions").update({ status: "unknown" }).eq("id", id).eq("user_id", userId).eq("status", "executing");
-      throw new MailActionError("The outcome could not be confirmed. Check Gmail Sent or Trash before trying a new action. This request will not run again.");
+      throw new MailActionError("The outcome could not be confirmed. Check Gmail Drafts, Sent or Trash before trying a new action. This request will not run again.");
     }
   }
   async function reject(id: string) {

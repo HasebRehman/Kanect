@@ -1,39 +1,33 @@
-﻿import type { ReactNode } from "react";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronRight, CircleHelp, FolderOpen, House, Inbox, LayoutGrid, LockKeyhole, Mail, MessageCircle, Search, ShieldCheck, Sparkles, Tags } from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowUpRight, Check, CircleHelp, LayoutGrid, ShieldCheck, Sparkles } from "lucide-react";
 import { GmailCard, type GmailConnectionStatus } from "../../connectors/google/card";
 
-export type DashboardProps={
-  canManage?:boolean;email:string;firstName:string;initials:string;gmailStatus:GmailConnectionStatus;aiConnections:number|null;
-  activity:{id:string;tool:string;createdAt:string}[];activityAvailable:boolean;profileReady:boolean;
-  notice?:{message:string;success:boolean};signOutControl:ReactNode;disconnectControl:ReactNode;
+export type DashboardProps = {
+  canManage?: boolean; email: string; firstName: string; initials: string;
+  gmailStatus: GmailConnectionStatus; aiConnections: number | null; profileReady: boolean;
+  notice?: { message: string; success: boolean };
+  signOutControl: ReactNode; disconnectControl: ReactNode;
 };
-const activityNames:Record<string,string>={search_emails:"Searched your Gmail",read_email:"Opened an email",list_labels:"Viewed your Gmail labels",prepare_email_action:"Prepared an email action",get_email_action_status:"Checked an email action",send_email:"Confirmed a send request",reply_email:"Confirmed a reply request",trash_email:"Confirmed a Trash request",restore_email:"Confirmed a restore request"};
-const activityIcons={search_emails:Search,read_email:Mail,list_labels:Tags};
-function activityDate(value:string){const date=new Date(value);return Number.isNaN(date.getTime())?"":date.toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"});}
-export function DashboardView({canManage=false,email,firstName,initials,gmailStatus,aiConnections,activity,activityAvailable,profileReady,notice,signOutControl,disconnectControl}:DashboardProps){
-  const connected=gmailStatus==="connected";
-  return <div className="dashboard-app">
-    <aside className="dash-sidebar" aria-label="Workspace navigation">
-      <a href="/dashboard" className="dash-brand"><span>k<span>·</span></span>kanect<span className="dash-brand-dot">.</span></a>
-      <div className="dash-workspace"><span><LayoutGrid size={17}/></span><div><strong>Personal workspace</strong><p>A little less app switching.</p></div><ChevronRight size={13}/></div>
-      <span className="dash-nav-label">WORKSPACE</span>
-      <nav className="dash-nav"><a href="/dashboard" aria-current="page"><House size={17}/>Overview</a><a href="/gmail"><Inbox size={17}/>Your inbox{connected&&<span className="dash-nav-indicator"/>}</a><a href="/connect-ai"><Sparkles size={17}/>Connect your AI<ArrowUpRight size={12}/></a></nav>
-      <div className="dash-sidebar-note"><span className="dash-note-art"><ShieldCheck size={22} strokeWidth={1.5}/></span><strong>Your connections.<br/>Your control.</strong><p>Approve what you share.<br/>Remove access anytime.</p><a href="/connect-ai">Manage AI access<ArrowUpRight size={12}/></a></div>
-      <div className="dash-sidebar-account"><span className="dash-avatar">{initials}</span><div><strong>{firstName}</strong><p title={email}>{email}</p></div>{signOutControl}</div>
-    </aside>
-    <main className="dash-main">
-      <header className="dash-topbar"><div><span>Workspace</span><ChevronRight size={12}/><strong>Overview</strong></div><span className="dash-topbar-privacy"><LockKeyhole size={12}/>Your personal space</span><a href="/connect-ai" className="dash-mobile-account" aria-label="Manage your connections"><Sparkles size={16}/></a></header>
-      <section className="dash-welcome"><div><span className="dash-eyebrow">A LITTLE MORE CONNECTED</span><h1>Hello, {firstName}<span>.</span></h1><p>Your favorite apps, a little closer together.<br/>Make room for the things that matter.</p></div><div className="dash-welcome-art" aria-hidden="true"><span className="dash-art-orbit"/><span className="dash-art-orbit inner"/><span className="dash-art-center">k<span>·</span></span><span className="dash-art-app gmail">M</span><span className="dash-art-app ai"><Sparkles size={19}/></span><span className="dash-art-check"><Check size={13}/></span><span className="dash-art-dot one"/><span className="dash-art-dot two"/></div></section>
-      {notice&&<div className={`dash-notice ${notice.success?"is-success":""}`} role="status"><ShieldCheck size={16}/><p>{notice.message}</p></div>}
-      {!profileReady&&<div className="dash-notice" role="alert"><CircleHelp size={16}/><p>We couldn’t load your account profile. Try refreshing, or contact the workspace owner if this continues.</p></div>}
-      <section className="dash-overview-strip" aria-label="Workspace summary"><div><span className="dash-summary-icon"><LayoutGrid size={17}/></span><div><strong>{gmailStatus==="unavailable"?"—":connected?"1":"0"}</strong><span>Connected app</span></div></div><div><span className="dash-summary-icon"><Sparkles size={17}/></span><div><strong>{aiConnections??"—"}</strong><span>AI connection{aiConnections===1?"":"s"}</span></div></div><div><span className="dash-summary-icon"><ShieldCheck size={17}/></span><div><strong>{canManage?"Actions enabled":"Read only"}</strong><span>Always in your control</span></div></div></section>
-      <div className="dash-section-heading"><div><span className="dash-section-eyebrow">YOUR EVERYDAY, TOGETHER</span><h2>Your connections</h2></div><span className="dash-live-indicator"><i/>Your workspace</span></div>
-      <div className="dash-connection-grid"><GmailCard canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/><article className="dash-ai-card"><div className="dash-ai-card-top"><span className="dash-ai-icon"><Sparkles size={22} strokeWidth={1.5}/></span><span className="dash-ai-caption">A LITTLE HELP, A LOT LESS EFFORT</span></div><h3>Your inbox,<br/>{" "}meet your AI<span>.</span></h3><p>Find an important email or get a quick catch-up. Just ask in the AI you already use.</p><div className="dash-prompt-example"><MessageCircle size={15}/><span>“What needs my attention today?”</span></div><div className="dash-ai-providers"><span className="chatgpt">C</span><span className="claude">✳</span><span className="gemini">✦</span><small>ChatGPT, Claude & Gemini</small></div><a href="/connect-ai" className="dash-button dash-button-primary">{aiConnections?"Manage your AI":"Connect your AI"}<ArrowRight size={15}/></a></article></div>
-      <div className="dash-bottom-grid"><section className="dash-activity"><div className="dash-activity-heading"><h2>A little workspace activity</h2><span>Most recent</span></div>{activity.length?<ul>{activity.map(item=>{const Icon=activityIcons[item.tool as keyof typeof activityIcons]??ArrowDownLeft;return <li key={item.id}><span className="dash-activity-icon"><Icon size={15}/></span><div><strong>{activityNames[item.tool]??"Used a Gmail tool"}</strong><span>{["search_emails","read_email","list_labels"].includes(item.tool)?"Gmail - Read-only action":"Gmail - Action request"}</span></div><time dateTime={item.createdAt}>{activityDate(item.createdAt)}</time></li>;})}</ul>:<div className="dash-activity-empty"><span><Inbox size={22} strokeWidth={1.5}/></span><p>{activityAvailable?"A fresh start. Your activity will appear here when you use Gmail.":"Activity is taking a moment to load. Try refreshing later."}</p></div>}<p className="dash-activity-note"><LockKeyhole size={11}/>Activity records actions, never email content.</p></section>
-      <section className="dash-up-next"><span className="dash-section-eyebrow">A LITTLE MORE, SOON</span><h2>More of your day,<br/>{" "}in one place.</h2><p>We’re making room for the rest of your everyday apps.</p><div><span className="dash-upcoming-icon"><FolderOpen size={18}/></span><strong>Google Drive</strong><span className="dash-soon-tag">Coming later</span></div><div><span className="dash-upcoming-icon"><CalendarDays size={18}/></span><strong>Google Calendar</strong><span className="dash-soon-tag">Coming later</span></div></section></div>
-      <section className="dash-readonly-banner"><span><ShieldCheck size={21}/></span><div><strong>A calmer workspace. The same control.</strong><p>Read freely. Sending and Trash need your explicit review and confirmation.</p></div><a href="/connect-ai">Review AI access<ArrowUpRight size={13}/></a></section>
-      <footer className="dash-footer"><span>Less switching. A little more clarity.</span><span>Made for your everyday.</span></footer>
-    </main>
-  </div>;
+export function DashboardView({canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
+  const connected = gmailStatus === "connected";
+  return <div className="dashboard-app"><main className="dash-main">
+    <header className="dash-header">
+      <a href="/dashboard" className="dash-brand" aria-label="Kanect home"><span>k<span>·</span></span>kanect<span className="dash-brand-dot">.</span></a>
+      <div className="dash-account"><span className="dash-avatar" aria-hidden="true">{initials}</span><span title={email}>{email}</span>{signOutControl}</div>
+    </header>
+    <section className="dash-welcome" aria-label="Welcome">
+      <div><span className="dash-eyebrow">YOUR PERSONAL WORKSPACE</span><h1>Hello, {firstName}<span>.</span></h1><p>Your apps and AI, together in one place.</p></div>
+      <div className="dash-welcome-art" aria-hidden="true"><span className="dash-art-orbit"/><span className="dash-art-center">k·</span><span className="dash-art-app gmail">M</span><span className="dash-art-app ai"><Sparkles size={22}/></span><span className="dash-art-check"><Check size={13}/></span></div>
+    </section>
+    {notice&&<div className={`dash-notice ${notice.success?"is-success":""}`} role="status"><ShieldCheck size={17}/><p>{notice.message}</p></div>}
+    {!profileReady&&<div className="dash-notice" role="alert"><CircleHelp size={17}/><p>We could not load your account profile. Please refresh and try again.</p></div>}
+    <section className="dash-overview-strip" aria-label="Workspace summary">
+      <div className="dash-summary-item"><span className="dash-summary-icon"><LayoutGrid size={22}/></span><div><strong>{gmailStatus==="unavailable"?"—":connected?"1":"0"}</strong><span>Connected apps</span></div></div>
+      <div className="dash-summary-item"><span className="dash-summary-icon"><Sparkles size={22}/></span><div><strong>{aiConnections??"—"}</strong><span>AI connections</span></div><a href="/connect-ai" className="dash-ai-link">{aiConnections?"Manage your AI":"Connect your AI"}<ArrowUpRight size={15}/></a></div>
+    </section>
+    <section className="dash-app-section" aria-labelledby="apps-heading"><div className="dash-section-heading"><div><span className="dash-eyebrow">YOUR APPS</span><h2 id="apps-heading">A little more connected.</h2></div><span className="dash-app-count">1 available app</span></div>
+      <div className="dash-app-grid"><GmailCard canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/></div>
+    </section>
+  </main></div>;
 }
 export function DashboardSkeleton(){return <div className="dashboard-app dash-loading"><span className="dash-loading-mark">k·</span><p role="status">Getting your workspace ready...</p></div>;}

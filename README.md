@@ -271,51 +271,46 @@ optional Gmail check calls the existing read-only `list_labels` tool only when
 clicked; it does not claim to send a message to or test the external AI provider.
 No new environment variable, migration, AI API key, or external service is needed.
 
-## Optional Gmail sending and Trash
+## One Gmail connection
 
-Apply `supabase/migrations/202612190005_mail_actions.sql` in the Supabase SQL
-editor. This creates private, encrypted action requests and expands the allowed
-audit action names. It does not change existing Gmail or AI grants. No new keys
-are needed. Requests expire after 15 minutes; rows remain as single-use request
-records. Their encrypted previews are private server-side data, not public logs.
+Connect Gmail once. New connections request `gmail.modify`, which covers reading,
+searching, sending, replying, saved draft creation/editing, Trash and Restore.
+All tools use the same encrypted connection row and the same OAuth client.
+Older read-only users reconnect once to approve the broader scope; tokens are
+never silently upgraded. Existing full-access connections need no extra Google
+permission. Keep `gmail.modify` configured in Google Cloud Data access and use
+an approved test account until the OAuth app is ready for public release.
 
-In the Google Cloud OAuth project's Data access settings, add
-`https://www.googleapis.com/auth/gmail.modify`. Keep existing scopes for existing
-users. Google classifies this as a restricted scope; testing is limited to your
-approved test users, and a public release must meet Google's applicable
-verification requirements. Then open `/gmail`, choose **Enable sending and
-Trash**, and approve Google access. Reconnect preserves upgraded access.
-Existing read-only users can continue to read without upgrading.
+Apply migrations in order through `202612190006_gmail_drafts.sql`. If migration
+005 is already applied, run only 006. No new environment variables or API keys.
+The dashboard, inbox, and connected AI apps share this single Gmail connection.
 
-The inbox supports Compose, Reply, Move to Trash, a Trash folder, and Restore.
-The first version supports plain text, at most 10 To recipients, no attachments,
-and one message per Trash/Restore request. It does not permanently delete mail.
-Each action opens `/gmail/actions/<id>` with its actual Gmail account, selected
-message or recipients, subject and body. Review the preview, tick approval, then
-confirm. Confirmation needs a same-origin Kanect browser session belonging to
-the request's owner; an AI bearer token cannot confirm.
+The inbox has Compose, Reply, Drafts, Move to Trash and Restore. Compose can
+prepare either an email to send or a new draft to save. Open Drafts to edit a
+saved plain-text draft or send it. Every change shows an immutable review page
+and needs confirmation by its signed-in owner. AI can prepare the same changes
+using `prepare_email_action`, then return the review link. Refresh the AI tool
+list to discover `list_drafts` and `read_draft`. Draft update/send requires the
+stable `draft_id` and current `draft_revision` returned by `read_draft`.
 
-Connected AI apps discover `prepare_email_action` and `get_email_action_status`.
-After refreshing their tool list/reconnecting Kanect, ask for example:
+Email actions are single-use, expire after 15 minutes, and remain encrypted in
+server-side request records. Requests are scoped to the verified account and
+pinned Gmail mailbox. Claims are atomic, mutations disable retries, and uncertain
+outcomes cannot run again. Check Gmail Drafts, Sent or Trash before preparing a
+new request after an uncertain result. Audit records contain action names only.
+AI bearer tokens cannot confirm changes; confirmation requires the user's
+same-origin browser session. Existing OAuth read grants can propose actions,
+never directly execute Gmail mutations.
 
-- "Use Kanect to prepare an email to friend@example.com about Friday's meeting."
-- "Reply to this message saying Friday works; give me the review link."
-- "Move this selected spam email to Trash."
+This version supports plain text, up to 10 To recipients, and one selected
+message per Trash/Restore request. Delete means recoverable Trash, not permanent
+deletion. Received and sent message bodies cannot be edited. Drafts containing
+HTML, attachments, Cc/Bcc, or reply references must be edited in Gmail so Kanect
+does not discard that content. Draft revision checks reject stale edits, though
+Gmail does not provide a transactional lock against simultaneous external edits.
 
-The AI prepares an immutable request and provides a review link. Open it and
-confirm in Kanect, then ask the AI to check its status. Existing OAuth read
-grants remain read grants; they can prepare a proposal, never directly execute
-a mailbox mutation. The permission page explains this distinction.
-
-Confirmation atomically claims a pending, unexpired request once. The Gmail
-account is pinned at preparation and checked again before execution. Mutations
-disable provider retries. An uncertain outcome is marked `unknown` (or remains
-`executing` if a process was interrupted); neither can run again. Check Sent or
-Trash before preparing another request. Audit entries describe attempted
-actions, not delivery receipts, and never include message content.
-
-For local testing, run unit/database and fixture browser tests first. After
-applying the SQL and approving the new Google scope, send a harmless message
-to your own account, reply to it, move that test message to Trash, and restore
-it. Repeat preparation from your AI after deploying the changes. Local fixture
-tests do not verify live Google delivery or the external AI provider.
+Test locally with fixture browser tests and unit/database tests. After applying
+the migrations and Google consent, create a harmless draft to your own address,
+edit it, send it, then Trash and Restore that test email. Test AI preparation
+after deploying and refreshing tools. Local tests do not verify live delivery
+or external AI provider behavior.

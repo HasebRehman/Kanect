@@ -6,7 +6,8 @@ async function fixtures(page:Page,{manage=true,uncertain=false,trashed=false}={}
   let current:MailActionPreview|null=null;let confirms=0;
   await page.route('**/api/mcp',route=>{
     const mail=trashed?{...message,labels:['TRASH']}:message;
-    const call=route.request().postDataJSON();const data=call.params.name==='list_labels'?{labels:[]}:call.params.name==='read_email'?mail:{messages:[mail],next_page_token:null};
+    const draft={...message,draft_id:'draft-fixture',draft_revision:'revision-fixture',to_addresses:['friend@example.com'],editable:true,labels:['DRAFT']};
+    const call=route.request().postDataJSON();const data=call.params.name==='list_labels'?{labels:[]}:call.params.name==='read_draft'?draft:call.params.name==='list_drafts'?{messages:[draft],next_page_token:null}:call.params.name==='read_email'?mail:{messages:[mail],next_page_token:null};
     return route.fulfill({json:{jsonrpc:'2.0',id:call.id,result:{content:[{type:'text',text:JSON.stringify(data)}]}}});
   });
   await page.route('**/api/gmail/actions**',route=>{
@@ -77,9 +78,33 @@ test('read-only users get permission upgrade; browser confirmation endpoint reje
   await fixtures(page,{manage:false});await page.goto('/gmail');
   if(info.project.name==='mobile')await page.getByRole('button',{name:'Open navigation'}).click();
   await expect(page.getByRole('button',{name:'Compose email'})).toBeDisabled();
-  await expect(page.getByRole('link',{name:'Enable sending and Trash',exact:true})).toHaveAttribute('href','/api/connect/google?access=manage&return_to=%2Fgmail');
+  await expect(page.getByRole('link',{name:'Reconnect for all features',exact:true})).toHaveAttribute('href','/api/connect/google?access=manage&return_to=%2Fgmail');
   const post={operation:'confirm',action_id:id,confirmed:true};
   const foreign=await request.post('/api/gmail/actions',{headers:{Origin:'https://foreign.example'},data:post});expect(foreign.status()).toBe(403);
   const ai=await request.post('/api/gmail/actions',{headers:{Origin:'http://localhost:3000',Authorization:'Bearer kaccess_fixture'},data:post});expect(ai.status()).toBe(403);
   const anonymous=await request.post('/api/gmail/actions',{headers:{Origin:'http://localhost:3000'},data:post});expect(anonymous.status()).toBe(401);
+});
+test('the same connection saves a draft without sending and edits a saved draft',async({page},info)=>{
+  const fixture=await fixtures(page);await page.goto('/gmail');
+  if(info.project.name==='mobile')await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('button',{name:'Compose email'}).click();
+  await page.getByRole('textbox',{name:'To',exact:false}).fill('friend@example.com');
+  await page.getByRole('textbox',{name:'Subject',exact:true}).fill('Draft plans');
+  await page.getByRole('textbox',{name:'Message',exact:true}).fill('An unfinished thought.');
+  await page.getByRole('button',{name:'Review draft',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Save a new draft'})).toBeVisible();
+  await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Confirm and save draft'}).click();
+  await expect(page.getByRole('status')).toContainText('No email was sent.');
+  await page.getByRole('link',{name:'Back to your inbox'}).click();
+  if(info.project.name==='mobile')await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('navigation',{name:'Gmail folders'}).getByRole('button',{name:'Drafts',exact:true}).click();
+  await page.getByRole('button',{name:/Ayesha/}).click();
+  await page.getByRole('button',{name:'Edit draft',exact:true}).click();
+  await expect(page.getByRole('textbox',{name:'To',exact:false})).toHaveValue('friend@example.com');
+  await page.getByRole('textbox',{name:'Message',exact:true}).fill('Here is the edited draft.');
+  await page.getByRole('button',{name:'Review changes'}).click();
+  await expect(page.getByRole('heading',{name:'Update saved draft'})).toBeVisible();
+  await expect(page.locator('.mail-action-body')).toHaveText('Here is the edited draft.');
+  await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Confirm and save draft'}).click();
+  await expect(page.getByRole('status')).toContainText('Draft saved successfully.');expect(fixture.confirms()).toBe(2);
 });

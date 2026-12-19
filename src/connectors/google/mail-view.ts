@@ -1,6 +1,6 @@
 import type { GmailTools } from "./gmail";
-export type EmailSummary = Awaited<ReturnType<GmailTools["search_emails"]>>["messages"][number];
-export type EmailMessage = Awaited<ReturnType<GmailTools["read_email"]>>;
+export type EmailSummary = Awaited<ReturnType<GmailTools["search_emails"]>>["messages"][number] & {draft_id?:string};
+export type EmailMessage = Awaited<ReturnType<GmailTools["read_email"]>> & {draft_id?:string;draft_revision?:string;editable?:boolean;to_addresses?:string[]};
 export type MailLabel = Awaited<ReturnType<GmailTools["list_labels"]>>["labels"][number];
 export function senderName(value: string) {
   return value.replace(/<[^>]*>/g, "").replace(/^\s*"|"\s*$/g, "").trim() || value || "Unknown sender";

@@ -19,7 +19,7 @@ test('MCP initialize, discovery, pagination, validation and audit before Gmail c
   assert.equal(init.status, 200);
   assert.equal((await init.json()).result.serverInfo.name, 'kanect');
   const discovery = await (await handleMcpRequest(request('tools/list'), deps)).json();
-  assert.deepEqual(discovery.result.tools.map((t: {name: string}) => t.name), ['search_emails','read_email','list_labels']);
+  assert.deepEqual(discovery.result.tools.map((t: {name: string}) => t.name), ['search_emails','read_email','list_labels','list_drafts','read_draft']);
   assert.ok(discovery.result.tools.every((t: {annotations: {readOnlyHint: boolean}}) => t.annotations.readOnlyHint));
   const bad = await (await handleMcpRequest(request('tools/call', { name: 'search_emails', arguments: { query: 'is:unread', max_results: 100 } }), deps)).json();
   assert.ok(bad.error || bad.result?.isError);

@@ -1,11 +1,15 @@
 import { z } from "zod";
 import type { gmail_v1 } from "googleapis/build/src/apis/gmail/v1.js";
+import { editableDraft } from "./drafts.ts";
 
 export const manageScope = "https://www.googleapis.com/auth/gmail.modify";
 const messageId = z.string().regex(/^[a-zA-Z0-9_-]{1,256}$/);
 const body = z.string().min(1).max(20000);
 const subject = z.string().trim().max(200).refine(s => !/[\r\n\x00-\x1f]/.test(s), "Subject must be one line.");
 export const actionInput = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("save_draft"), to: z.array(z.email().max(254)).min(1).max(10), subject, body }).strict(),
+  z.object({ kind: z.literal("update_draft"), draft_id: messageId, draft_revision: messageId, to: z.array(z.email().max(254)).min(1).max(10), subject, body }).strict(),
+  z.object({ kind: z.literal("send_draft"), draft_id: messageId, draft_revision: messageId }).strict(),
   z.object({ kind: z.literal("send"), to: z.array(z.email().max(254)).min(1).max(10), subject, body }).strict(),
   z.object({ kind: z.literal("reply"), message_id: messageId, body }).strict(),
   z.object({ kind: z.literal("trash"), message_id: messageId }).strict(),
@@ -17,6 +21,7 @@ export type MailActionInput = z.infer<typeof actionInput>;
 export type PreparedMailAction = {
   kind: MailActionInput["kind"]; mailbox: string; to?: string[]; subject: string; body?: string;
   message_id?: string; thread_id?: string; reply_header?: string; from?: string;
+  draft_id?: string; draft_revision?: string;
 };
 export type MailActionPreview = { id: string; status: string; expires_at: string; action: PreparedMailAction; review_url: string };
 export class MailActionError extends Error {}
@@ -25,7 +30,15 @@ export async function prepareMailAction(api: gmail_v1.Gmail, input: MailActionIn
   const action = actionInput.parse(input);
   const profile = await api.users.getProfile({ userId: "me" });
   const mailbox = z.email().parse(profile.data.emailAddress);
-  if (action.kind === "send") return { ...action, mailbox };
+  if (action.kind === "send" || action.kind === "save_draft") return { ...action, mailbox };
+  if (action.kind === "update_draft" || action.kind === "send_draft") {
+    const { data } = await api.users.drafts.get({ userId: "me", id: action.draft_id, format: "full" });
+    const draft = editableDraft(data);
+    if (!draft.editable || draft.truncated) throw new MailActionError("This draft has HTML, attachments, extra recipients, or unsupported content. Edit it in Gmail instead.");
+    if (draft.draft_revision !== action.draft_revision) throw new MailActionError("This draft changed. Refresh and review its latest version first.");
+    if (action.kind === "send_draft" && !actionInput.safeParse({kind:"send",to:draft.to_addresses,subject:draft.subject,body:draft.body}).success) throw new MailActionError("This draft exceeds supported message limits. Edit it in Gmail instead.");
+    return action.kind === "update_draft" ? { ...action, mailbox, thread_id: data.message?.threadId ?? undefined } : { ...action, mailbox, to: draft.to_addresses, subject: draft.subject, body: draft.body };
+  }
   const { data } = await api.users.messages.get({ userId: "me", id: action.message_id, format: "metadata", metadataHeaders: ["From", "Reply-To", "Subject", "Message-ID"] });
   const header = (name: string) => data.payload?.headers?.find(h => h.name?.toLowerCase() === name)?.value ?? "";
   const base = { kind: action.kind, mailbox, message_id: action.message_id, subject: header("subject").slice(0, 500), from: header("from").slice(0, 500) };
@@ -63,6 +76,19 @@ export async function executeMailAction(api: gmail_v1.Gmail, action: PreparedMai
   const profile = await api.users.getProfile({ userId: "me" });
   if (profile.data.emailAddress?.toLowerCase() !== action.mailbox.toLowerCase()) throw new MailActionError("The connected Gmail account changed. Prepare a new request for the correct account.");
   // Mutations must never retry automatically: a timed-out send may already have succeeded.
+  if (action.kind === "save_draft") {
+    const { data } = await api.users.drafts.create({ userId: "me", requestBody: { message: { raw: encodeMail(action) } } }, { retry: false });
+    return { draft_id: data.id ?? null };
+  }
+  if (action.kind === "update_draft" || action.kind === "send_draft") {
+    const id = messageId.parse(action.draft_id);
+    const { data: current } = await api.users.drafts.get({ userId: "me", id, format: "full" });
+    if (current.message?.id !== action.draft_revision) throw new MailActionError("This draft changed after review. Refresh and prepare a new request.");
+    const { data } = action.kind === "send_draft"
+      ? await api.users.drafts.send({ userId: "me", requestBody: { id, message: { raw: encodeMail(action) } } }, { retry: false })
+      : await api.users.drafts.update({ userId: "me", id, requestBody: { message: { raw: encodeMail(action), threadId: action.thread_id } } }, { retry: false });
+    return { id: data.id ?? null };
+  }
   if (action.kind === "send" || action.kind === "reply") {
     const { data } = await api.users.messages.send({ userId: "me", requestBody: { raw: encodeMail(action), ...(action.kind === "reply" ? { threadId: action.thread_id } : {}) } }, { retry: false });
     return { message_id: data.id ?? null };
