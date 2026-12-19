@@ -1,4 +1,5 @@
-﻿import { gmail } from "googleapis/build/src/apis/gmail/index.js";
+import { connection } from "next/server";
+import { gmail } from "googleapis/build/src/apis/gmail/index.js";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthEnv } from "@/lib/supabase/env";
 import { adminClient } from "@/lib/supabase/admin";
@@ -29,6 +30,7 @@ async function identity(request: Request) {
   return error?undefined:data.user?.id;
 }
 async function handle(request: Request) {
+  await connection();
   if(!allowedOrigin(request.headers.get("origin"))) return new Response("Origin not allowed",{status:403});
   let userId;
   try { userId=await identity(request); } catch { return Response.json({error:"AI authorization is unavailable. Please try again."},{status:503,headers:headersFor(request)}); }

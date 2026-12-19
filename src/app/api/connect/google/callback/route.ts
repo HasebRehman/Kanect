@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -9,6 +10,7 @@ import { googleClient, gmailScope } from "@/connectors/google/client";
 
 const attemptSchema = z.object({ state: z.string().length(64), verifier: z.string().min(32), user: z.uuid() });
 export async function GET(request: Request) {
+  await connection();
   const origin = getAuthEnv().NEXT_PUBLIC_APP_URL;
   const finish = (status: string) => {
     const response = NextResponse.redirect(new URL(`/dashboard?connection=${status}`, origin));

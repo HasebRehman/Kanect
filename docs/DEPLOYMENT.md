@@ -50,3 +50,11 @@ without a Vercel login/password gate. Kanect's own OAuth remains enabled.
 The four versioned Supabase SQL migrations must already be applied. If you used
 the existing project throughout local setup, no database recreation is needed.
 No AI provider API key is required for external MCP connections.
+
+## Build versus runtime configuration
+
+Authentication, Google callbacks, and OAuth discovery read configuration only
+when a request arrives. The production build is verified without `.env` files or
+app credentials. This does not remove the runtime environment requirements above:
+missing/invalid configuration is reported by variable name, without printing values.
+Set the variables for the Vercel **Production** environment and redeploy after changes.

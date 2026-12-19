@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -21,7 +22,8 @@ async function Connections() {
     return <ul className="space-y-3">{data.map(grant=>{const client=grant.mcp_clients as unknown as {client_name:string}|null;return <li key={grant.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"><div><strong className="text-sm">{client?.client_name??"AI app"}</strong><p className="mt-1 text-xs text-slate-500">Read-only Gmail · Expires {new Date(grant.expires_at).toLocaleDateString("en-US")}</p></div><form action={revokeAI}><input type="hidden" name="grant_id" value={grant.id}/><button className="rounded-lg border px-3 py-2 text-xs">Revoke access</button></form></li>;})}</ul>;
 }
 async function Feedback({searchParams}:{searchParams:Promise<{error?:string;revoked?:string}>}) {const params=await searchParams;return params.error?<p role="alert" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">The request expired or could not complete. Start the connection again from your AI app.</p>:params.revoked?<p role="status" className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900">AI access revoked. Your Gmail connection in Kanect is unchanged.</p>:null;}
-export default function ConnectAI({searchParams}:{searchParams:Promise<{error?:string;revoked?:string}>}) {
+async function ConnectionGuide({searchParams}:{searchParams:Promise<{error?:string;revoked?:string}>}) {
+  await connection();
   const base=issuer();const local=new URL(base).protocol!=="https:"||["localhost","127.0.0.1"].includes(new URL(base).hostname);
   return <main className="mx-auto max-w-4xl px-6 py-12 text-slate-800"><Link href="/dashboard" className="text-sm text-emerald-700">← Back to account</Link><p className="mt-10 text-xs font-semibold tracking-widest text-emerald-700">KANECT + YOUR AI</p><h1 className="mt-4 text-4xl font-semibold tracking-tight">Your mail. Your favorite AI.</h1><p className="mt-4 max-w-2xl text-sm leading-7 text-slate-500">Ask about unread emails, find an important message, or get a summary. Your AI reads your connected Gmail through Kanect, with your permission.</p>
     <div className="mt-8"><Suspense fallback={null}><Feedback searchParams={searchParams}/></Suspense></div>
@@ -36,3 +38,7 @@ export default function ConnectAI({searchParams}:{searchParams:Promise<{error?:s
   </main>;
 }
 function Guide({title,steps,href}:{title:string;steps:string[];href:string}) {return <section className="rounded-2xl border p-6"><h2 className="text-lg font-semibold">{title}</h2><ol className="mt-5 list-decimal space-y-4 pl-4 text-xs leading-6 text-slate-600">{steps.map(step=><li key={step}>{step}</li>)}</ol><a href={href} target="_blank" rel="noreferrer" className="mt-6 inline-block text-xs font-medium text-emerald-700 underline">Official setup guide ↗</a></section>;}
+
+export default function ConnectAI({searchParams}:{searchParams:Promise<{error?:string;revoked?:string}>}) {
+  return <Suspense fallback={<main className="mx-auto max-w-4xl px-6 py-12"><p>Loading AI connections...</p></main>}><ConnectionGuide searchParams={searchParams}/></Suspense>;
+}

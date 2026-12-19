@@ -1,6 +1,6 @@
-﻿import "server-only";
+import "server-only";
 import { adminClient } from "@/lib/supabase/admin";
-import { getAuthEnv } from "@/lib/supabase/env";
+import { getAppOrigin } from "@/lib/supabase/env";
 import { oauthService, type OAuthRepository, type AuthRequest, type OAuthClient, type AuthCode, type Identity, type TokenPair } from "./core";
 
 export function repository(): OAuthRepository {
@@ -20,5 +20,5 @@ export function repository(): OAuthRepository {
     async revoke(hash,clientId) { const {error} = await db.rpc("mcp_revoke",{p_hash:hash,p_client_id:clientId}); check(error); },
   };
 }
-export function issuer() { return new URL(getAuthEnv().NEXT_PUBLIC_APP_URL).origin; }
+export function issuer() { return getAppOrigin(); }
 export function oauth() { return oauthService(repository(), issuer()); }

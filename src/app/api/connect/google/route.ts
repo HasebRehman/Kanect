@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { CodeChallengeMethod } from "google-auth-library";
 import { randomBytes } from "node:crypto";
 import { googleConsentRedirect } from "@/connectors/google/redirect";
@@ -8,6 +9,7 @@ import { getAuthEnv } from "@/lib/supabase/env";
 import { encryptToken } from "@/lib/token-crypto";
 
 export async function GET() {
+  await connection();
   const origin = getAuthEnv().NEXT_PUBLIC_APP_URL;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
