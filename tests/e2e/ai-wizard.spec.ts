@@ -69,10 +69,28 @@ test('existing AI skips installation and checks Calendar without Gmail',async({p
    return route.fulfill({json:{result:{content:[{type:'text',text:'{"calendars":[]}'}]}}});
  });
  await page.goto('/connect-ai');
+ await expect(page.getByLabel('ChatGPT connection',{exact:true})).toContainText('Connected');
+ await expect(page.getByLabel('AI connection',{exact:true})).toHaveCount(0);
  await page.getByText('Already connected',{exact:true}).click();
  await page.getByRole('button',{name:'Continue with ChatGPT'}).click();
  await expect(page.getByText(/show my Google Calendar meetings/)).toBeVisible();
  await expect(page.getByText('Copy your connection link')).toHaveCount(0);
  await page.getByRole('button',{name:'Test connected apps'}).click();
  await expect(page.getByText(/Your connected apps are responding/)).toBeVisible();
+});
+
+test('saved AI connections remain visible before selection and while choosing another provider',async({page})=>{
+ let status:SetupStatus={...ready,calendar:'connected',connections:[grant]};
+ await page.route('**/api/ai-connections/status',route=>route.fulfill({json:status}));
+ await page.goto('/connect-ai');
+ const chatgpt=page.getByLabel('ChatGPT connection',{exact:true});
+ await expect(chatgpt).toContainText('Connected');
+ await expect(page.getByText('No AI connected yet',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:/Gemini Your Gmail/}).click();
+ await expect(chatgpt).toContainText('Connected');
+ await expect(page.getByLabel('Gemini connection',{exact:true})).toContainText('Not connected yet');
+ status={...status,available:false,connections:[]};
+ await page.getByRole('button',{name:'Refresh status',exact:true}).click();
+ await expect(page.getByLabel('Gemini connection',{exact:true})).toContainText('Status unavailable');
+ await expect(page.getByText('Not connected yet',{exact:true})).toHaveCount(0);
 });

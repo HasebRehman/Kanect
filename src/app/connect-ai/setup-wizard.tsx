@@ -31,6 +31,11 @@ export function SetupWizard({connectionUrl,header}:{connectionUrl:string;header:
   const statusRequest=useRef(0);
   const current=selected?providers[selected]:null;
   const approved=!!selected&&!!status?.connections.some(item=>item.provider===selected);
+  const connectedAIs=[...new Map((status?.connections??[]).map(item=>[
+    item.provider??item.name,
+    {key:item.provider??item.name,name:item.provider?providers[item.provider].name:item.name},
+  ])).values()];
+  const aiStatusUnavailable=statusError||status?.available===false;
   const ready=!!status?.signedIn&&(status.gmail==="connected"||status.calendar==="connected")&&!statusError;
   const setupReturn=selected?`/connect-ai?ai=${selected}`:"/connect-ai";
   const publicUrl=new URL(connectionUrl).protocol==="https:"&&!["localhost","127.0.0.1","[::1]"].includes(new URL(connectionUrl).hostname);
@@ -120,7 +125,8 @@ export function SetupWizard({connectionUrl,header}:{connectionUrl:string;header:
       <div className="ai-status-row"><span className={status?.signedIn?"ai-check-dot":"ai-neutral-dot"}>{status?.signedIn?<Check size={11}/>:"1"}</span><div><strong>Kanect account</strong><p>{status?.signedIn?status.email:"Sign in to get started"}</p></div></div>
       <div className="ai-status-row"><span className={gmailConnected?"ai-check-dot":"ai-neutral-dot"}>{gmailConnected?<Check size={11}/>:"2"}</span><div><strong>Gmail</strong><p>{gmailConnected?"Connected":status?.gmail==="reconnect"?"Reconnect needed":"Not connected yet"}</p></div></div>
       {status?.calendar&&<div className="ai-status-row"><span className={status.calendar==="connected"?"ai-check-dot":"ai-neutral-dot"}>{status.calendar==="connected"?<Check size={11}/>:"4"}</span><div><strong>Google Calendar</strong><p>{status.calendar==="connected"?"Connected":"Not connected yet"}</p></div></div>}
-      <div className="ai-status-row"><span className={approved?"ai-check-dot":"ai-neutral-dot"}>{approved?<Check size={11}/>:"3"}</span><div><strong>{current?.name??"Your AI"}</strong><p>{approved?"Connected · access approved":opened?"Permission pending":"Not connected yet"}</p></div></div>
+      {connectedAIs.map(ai=><div key={ai.key} className="ai-status-row" aria-label={ai.name+" connection"}><span className="ai-check-dot"><Check size={11}/></span><div><strong>{ai.name}</strong><p>{aiStatusUnavailable?"Last known connected":"Connected"}</p></div></div>)}
+      {((selected&&!approved)||!connectedAIs.length)&&<div className="ai-status-row" aria-label={(current?.name??"AI")+" connection"}><span className="ai-neutral-dot"><Sparkles size={11}/></span><div><strong>{current?.name??"Your AI"}</strong><p>{aiStatusUnavailable?"Status unavailable":opened?"Permission pending":selected?"Not connected yet":"No AI connected yet"}</p></div></div>}
     </>}{statusError&&<p className="ai-error" role="alert">Status unavailable. <button onClick={()=>void refreshStatus()}>Try again</button></p>}{status&&!status.available&&<p className="ai-muted">AI status is temporarily unavailable. Try again shortly.</p>}<button className="ai-text-button" disabled={checking} onClick={()=>{setChecking(true);void refreshStatus();}}><RefreshCw size={12}/>Refresh status</button></div>{approved&&gmailConnected&&!status?.connections.some(item=>item.provider===selected&&item.canAct)&&<p className="ai-muted">To send or change mail directly in chat, reconnect this AI and choose Allow email actions. If scopes are entered manually, use gmail:read gmail:actions gmail:delete calendar:read apps:read.</p>}</aside></div>
 
   </div></div>;
