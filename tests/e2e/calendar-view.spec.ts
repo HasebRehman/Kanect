@@ -12,3 +12,31 @@ test('calendar filters, pagination and event detail modal work on desktop and mo
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:`test-results/calendar-${test.info().project.name}.png`,fullPage:true});
 });
 test('Calendar API protects unauthenticated event access',async({request})=>{const response=await request.get('/api/calendar?action=events');expect(response.status()).toBe(401);expect(response.headers()['cache-control']).toContain('no-store');});
+test('new meeting uses calendar timezone and requires preview confirmation',async({page})=>{
+ let writes=0;
+ await page.route('**/api/calendar?*',r=>r.fulfill({json:new URL(r.request().url()).searchParams.get('action')==='calendars'?{calendars:[{id:'primary',name:'Personal',timezone:'Asia/Karachi',primary:true}]}:{events:[],next_page_token:null}}));
+ await page.route('**/api/calendar',r=>{
+  const body=r.request().postDataJSON();writes++;
+  if(body.operation==='prepare'){
+   expect(body.input.fields.start.dateTime).toBe('2026-12-23T05:00:00Z');
+   expect(body.input.fields.start.timeZone).toBe('Asia/Karachi');
+   expect(body.input.create_meet).toBe(true);
+   return r.fulfill({json:{action_id:'prepared',action:'create',changes:body.input.fields}});
+  }
+  expect(body.input).toEqual({action_id:'prepared',confirmed:true});
+  return r.fulfill({json:{status:'completed'}});
+ });
+ await page.goto('/calendar');
+ await page.getByRole('button',{name:'New event or meeting'}).click();
+ await page.getByLabel('Title',{exact:true}).fill('Team meeting');
+ await page.getByLabel('Start',{exact:true}).fill('2026-12-23T10:00');
+ await page.getByLabel('End',{exact:true}).fill('2026-12-23T11:00');
+ await page.getByLabel('Add a Google Meet link').check();
+ await page.getByRole('button',{name:'Review event',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Confirm create'})).toBeVisible();
+ expect(writes).toBe(1);
+ await expect(page.getByText('Team meeting',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Confirm create',exact:true}).click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ expect(writes).toBe(2);
+});

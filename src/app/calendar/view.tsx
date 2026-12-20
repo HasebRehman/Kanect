@@ -1,4 +1,5 @@
 "use client";
+import {CalendarEditor} from "./editor";
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -11,7 +12,7 @@ async function request<T>(params:Record<string,string>,signal?:AbortSignal):Prom
 }
 function dayLabel(value:string,zone:string,allDay=false){return new Intl.DateTimeFormat("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric",timeZone:allDay?"UTC":zone}).format(new Date(allDay?`${value}T12:00:00Z`:value));}
 function timeLabel(event:CalendarEvent,zone:string){if(event.all_day)return "All day";const f=new Intl.DateTimeFormat("en-US",{hour:"numeric",minute:"2-digit",timeZone:zone});return event.start?`${f.format(new Date(event.start))}${event.end?` – ${f.format(new Date(event.end))}`:""}`:"Time unavailable";}
-function EventDetails({item,calendarId,zone,onClose}:{item:CalendarEvent;calendarId:string;zone:string;onClose:()=>void}){
+function EventDetails({item,calendarId,zone,onClose,onEdit}:{item:CalendarEvent;calendarId:string;zone:string;onClose:()=>void;onEdit:(event:CalendarEvent)=>void}){
  const dialog=useRef<HTMLDialogElement>(null);const [event,setEvent]=useState(item);const [busy,setBusy]=useState(true);const [error,setError]=useState("");
  useEffect(()=>{const element=dialog.current;const overflow=document.body.style.overflow;document.body.style.overflow="hidden";element?.showModal();return()=>{element?.close();document.body.style.overflow=overflow;};},[]);
  useEffect(()=>{const controller=new AbortController();void request<{event:CalendarEvent}>({action:"event",calendar_id:calendarId,event_id:item.id},controller.signal).then(data=>{if(!controller.signal.aborted)setEvent(data.event);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setBusy(false);});return()=>controller.abort();},[calendarId,item.id]);
@@ -28,7 +29,7 @@ function EventDetails({item,calendarId,zone,onClose}:{item:CalendarEvent;calenda
    {event.description&&<div className="cal-description">{event.description}</div>}
    {event.organizer&&<div className="cal-detail-section"><h3>Organizer</h3><p>{event.organizer.name||event.organizer.email}</p>{event.organizer.name&&<small>{event.organizer.email}</small>}</div>}
    {!!event.attendees.length&&<div className="cal-detail-section"><h3><Users size={16}/>Guests</h3><ul>{event.attendees.map((guest,index)=><li key={`${guest.email}-${index}`}><span>{guest.name||guest.email}{guest.name&&<small>{guest.email}</small>}</span><small>{guest.status.replaceAll(/([A-Z])/g," $1")}</small></li>)}</ul></div>}
-   <div className="cal-modal-actions">{event.meet_url&&<a className="cal-button" href={event.meet_url} target="_blank" rel="noopener noreferrer"><Video size={16}/>Join meeting</a>}{event.google_url&&<a className="cal-button cal-secondary" href={event.google_url} target="_blank" rel="noopener noreferrer">Open in Google Calendar<ArrowUpRight size={16}/></a>}</div>
+   <div className="cal-modal-actions"><button className="cal-button" onClick={()=>onEdit(event)}>Edit or delete</button>{event.meet_url&&<a className="cal-button" href={event.meet_url} target="_blank" rel="noopener noreferrer"><Video size={16}/>Join meeting</a>}{event.google_url&&<a className="cal-button cal-secondary" href={event.google_url} target="_blank" rel="noopener noreferrer">Open in Google Calendar<ArrowUpRight size={16}/></a>}</div>
   </>}
  </dialog>;
 }
@@ -36,6 +37,7 @@ export function CalendarView({header}:{header:ReactNode}){
  const [calendars,setCalendars]=useState<CalendarSummary[]>([]);const [calendarId,setCalendarId]=useState("primary");const [zone,setZone]=useState("UTC");
  const [ready,setReady]=useState(false);const [period,setPeriod]=useState("upcoming");const [date,setDate]=useState("");const [events,setEvents]=useState<CalendarEvent[]>([]);
  const [next,setNext]=useState<string|null>(null);const [loading,setLoading]=useState(true);const [more,setMore]=useState(false);const [error,setError]=useState("");const [reload,setReload]=useState(0);const [selected,setSelected]=useState<CalendarEvent|null>(null);
+ const [editing,setEditing]=useState<CalendarEvent|true|null>(null);
  const opener=useRef<HTMLElement|null>(null);const requestVersion=useRef(0);
  useEffect(()=>{if(ready)return;const controller=new AbortController();void request<{calendars:CalendarSummary[]}>({action:"calendars"},controller.signal).then(data=>{if(controller.signal.aborted)return;setCalendars(data.calendars);const first=data.calendars.find(c=>c.primary)??data.calendars[0];setCalendarId(first?.id??"primary");setZone(first?.timezone??Intl.DateTimeFormat().resolvedOptions().timeZone);setReady(true);}).catch(e=>{if(!controller.signal.aborted){setError(e.message);setLoading(false);}});return()=>controller.abort();},[reload,ready]);
  useEffect(()=>{
@@ -49,7 +51,7 @@ export function CalendarView({header}:{header:ReactNode}){
  return <div className="cal-app"><div className="cal-shell">{header}<main>
   <Link className="cal-back" href="/dashboard"><ArrowLeft size={16}/>Back to workspace</Link>
   <section className="cal-heading"><div><span className="cal-eyebrow">A LITTLE MORE IN SYNC</span><h1>Your day, together<span>.</span></h1><p>See what is coming up, and make room for what matters.</p></div><Image src="/brand/calendar-official.png" alt="Google Calendar" width={48} height={48} unoptimized/></section>
-  <section className="cal-panel" aria-label="Your calendar"><div className="cal-controls"><label>Calendar<select aria-label="Calendar" value={calendarId} onChange={e=>{reset();setCalendarId(e.target.value);setZone(calendars.find(c=>c.id===e.target.value)?.timezone??zone);}}>{!calendars.length&&<option value="primary">Primary calendar</option>}{calendars.map(c=><option key={c.id} value={c.id}>{c.name}{c.primary?" (Primary)":""}</option>)}</select></label><span className="cal-timezone"><Clock size={14}/>{zone}</span><button className="cal-button cal-secondary" disabled={loading||more} onClick={()=>{reset();setReload(n=>n+1);}}><RefreshCw size={15}/>Refresh</button></div>
+  <button className="cal-button" disabled={!ready} onClick={()=>setEditing(true)}>New event or meeting</button><section className="cal-panel" aria-label="Your calendar"><div className="cal-controls"><label>Calendar<select aria-label="Calendar" value={calendarId} onChange={e=>{reset();setCalendarId(e.target.value);setZone(calendars.find(c=>c.id===e.target.value)?.timezone??zone);}}>{!calendars.length&&<option value="primary">Primary calendar</option>}{calendars.map(c=><option key={c.id} value={c.id}>{c.name}{c.primary?" (Primary)":""}</option>)}</select></label><span className="cal-timezone"><Clock size={14}/>{zone}</span><button className="cal-button cal-secondary" disabled={loading||more} onClick={()=>{reset();setReload(n=>n+1);}}><RefreshCw size={15}/>Refresh</button></div>
   <div className="cal-filter-row"><div className="cal-tabs">{[{id:"today",name:"Today"},{id:"upcoming",name:"Next 30 days"}].map(tab=><button key={tab.id} aria-pressed={period===tab.id} onClick={()=>{if(period===tab.id&&!date)return;reset();setDate("");setPeriod(tab.id);}}>{tab.name}</button>)}</div><label className="cal-date-label">Choose date<input type="date" aria-label="Choose date" value={date} onChange={e=>{reset();setDate(e.target.value);setPeriod(e.target.value?"date":"today");}}/></label></div>
   {loading?<div className="cal-empty" role="status"><CalendarDays size={34}/><p>Loading your events…</p></div>:<>
    {error&&<div className="cal-error" role="alert"><p>{error}</p><div><button onClick={()=>{reset();setReload(n=>n+1);}}>Try again</button><Link href="/login?return_to=%2Fcalendar">Sign in</Link><a href="/api/connect/google?service=calendar&return_to=%2Fcalendar">Reconnect Calendar</a></div></div>}
@@ -58,5 +60,5 @@ export function CalendarView({header}:{header:ReactNode}){
    <div className="cal-list-footer"><span>{events.length} events loaded{next?" · More available":""}</span>{next&&<button className="cal-button cal-secondary" disabled={more} onClick={()=>void loadMore()}>{more?"Loading…":"Load more"}</button>}</div>
   </>}
   </section>
- </main></div>{selected&&<EventDetails key={`${calendarId}-${selected.id}`} item={selected} calendarId={calendarId} zone={zone} onClose={close}/>}</div>;
+ </main></div>{editing&&<CalendarEditor calendarId={calendarId} zone={zone} event={editing===true?undefined:editing} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);reset();setReload(n=>n+1);}}/>}{selected&&<EventDetails key={`${calendarId}-${selected.id}`} item={selected} calendarId={calendarId} zone={zone} onClose={close} onEdit={event=>{setSelected(null);setEditing(event);}}/>}</div>;
 }

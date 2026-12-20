@@ -8,6 +8,20 @@ import {calendarReader} from "../src/connectors/google/calendar.ts";
 import {handleMcpRequest,ToolError} from "../src/lib/mcp/server.ts";
 import type {GmailTools} from "../src/connectors/google/gmail.ts";
 function request(method:string,params:unknown={}){return new Request("https://kanect.example/api/mcp",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});}
+test("same action gateway exposes Calendar actions without another plugin and respects denied writes",async()=>{
+ let allowed=false;
+ const deps={connectedApps:async()=>[],tools:async()=>{throw Error("Unexpected");},audit:async()=>{},
+ actions:{prepare:async()=>({}),status:async()=>({})},
+ calendarActions:{prepare:async()=>{if(!allowed)throw Error("Allow AI Calendar changes in your Kanect dashboard first.");return {action_id:"preview",status:"pending"};},execute:async()=>({status:"completed"}),status:async()=>({status:"pending"})}};
+ async function call(name:string,args:object){return (await(await handleMcpRequest(request("tools/call",{name,arguments:args}),deps)).json()).result;}
+ const catalog=JSON.parse((await call("kanect_discover",{})).content[0].text);
+ assert.ok(catalog.action_operations.some((o:{name:string})=>o.name==="prepare_calendar_action"));
+ const args={operation:"prepare_calendar_action",input:{}};
+ assert.equal((await call("kanect_action",args)).isError,true);
+ allowed=true;
+ assert.equal(JSON.parse((await call("kanect_action",args)).content[0].text).status,"pending");
+ assert.equal((await call("kanect_read",args)).isError,true);
+});
 test("cached read gateway follows live Calendar availability and enforces validation and revocation",async()=>{
  let enabled=false;
  const api={events:{list:async()=>({data:{items:[{id:"event",summary:"Planning"}]}})}} as unknown as calendar_v3.Calendar;

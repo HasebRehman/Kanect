@@ -1,3 +1,4 @@
+import {calendarActions} from "@/connectors/google/calendar-actions";
 import { calendar } from "googleapis/build/src/apis/calendar/index.js";
 import { calendarReader } from "@/connectors/google/calendar";
 import { connection } from "next/server";
@@ -47,6 +48,7 @@ async function handle(request: Request) {
   const actions=mailActions(id,actor.clientId);
   const requireMail=()=>{if(!actor.canReadMail)throw new ToolError("Approve Gmail access on this Kanect connection first.");};
   const response=await handleMcpRequest(request,{
+    calendarActions:calendarActions(id,actor.clientId),
     connectedApps:async()=>{
       const {data,error}=await adminClient().from("connections").select("service,status").eq("user_id",id);
       if(error)throw new ToolError("App status is unavailable.");
