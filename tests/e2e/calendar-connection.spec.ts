@@ -1,0 +1,20 @@
+import {test,expect} from '@playwright/test';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {readFileSync} from 'node:fs';
+import {DashboardView} from '../../src/app/dashboard/dashboard-view';
+test('Calendar has its own connection and settings while Gmail stays connected',async({page})=>{
+ const css=readFileSync('src/app/dashboard/dashboard.css','utf8')+readFileSync('src/components/workspace-header.css','utf8');
+ const html=renderToStaticMarkup(createElement(DashboardView,{email:'alex@example.com',firstName:'Alex',initials:'AL',gmailStatus:'connected',calendarStatus:'connected',aiConnections:1,profileReady:true,signOutControl:null,disconnectControl:null,calendarDisconnectControl:createElement('button',{},'Disconnect Calendar')}));
+ await page.route('**/calendar-preview',r=>r.fulfill({contentType:'text/html',body:`<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}${css}</style></head><body>${html}</body></html>`}));
+ await page.goto('/calendar-preview');
+ const card=page.getByRole('article',{name:'Google Calendar',exact:true});
+ await expect(card.locator('.dash-status')).toHaveText('Connected');
+ await expect(card.getByRole('link',{name:'Open Calendar'})).toHaveAttribute('href','/calendar');
+ await expect(page.getByRole('article',{name:'Gmail',exact:true}).getByRole('link',{name:'Open inbox'})).toHaveAttribute('href','/gmail');
+ await card.getByRole('button',{name:'Connection settings'}).click();
+ const dialog=page.getByRole('dialog',{name:'Connection settings'});
+ await expect(dialog.getByRole('button',{name:'Disconnect Calendar'})).toBeVisible();
+ await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

@@ -4,12 +4,13 @@ import { decryptToken, encryptToken } from "@/lib/token-crypto";
 import { googleClient } from "./client";
 
 // Only call with a server-verified hub user ID. Never accept a tool-supplied user ID.
-export async function getGmailClient(userId: string) {
+async function getGoogleServiceClient(userId: string, service: "gmail"|"calendar") {
+  const label=service==="calendar"?"Google Calendar":"Gmail";
   const db = adminClient();
-  const query = () => db.from("connections").select("*").eq("user_id", userId).eq("provider", "google").eq("service", "gmail");
+  const query = () => db.from("connections").select("*").eq("user_id", userId).eq("provider", "google").eq("service", service);
   const { data, error } = await query().single();
-  if (error || !data) throw new Error("Connect Gmail first.");
-  if (data.status !== "connected") throw new Error("Reconnect Gmail to continue.");
+  if (error || !data) throw new Error(`Connect ${label} first.`);
+  if (data.status !== "connected") throw new Error(`Reconnect ${label} to continue.`);
   const client = googleClient();
   client.setCredentials({ access_token: decryptToken(data.access_token_enc, userId), refresh_token: decryptToken(data.refresh_token_enc, userId), expiry_date: Date.parse(data.expires_at) });
   if (Date.parse(data.expires_at) < Date.now() + 60_000) {
@@ -26,10 +27,13 @@ export async function getGmailClient(userId: string) {
       const code = (error as { response?: { data?: { error?: string } } }).response?.data?.error;
       if (code === "invalid_grant") {
         await db.from("connections").update({ status: "reconnect_needed" }).eq("id", data.id).eq("user_id", userId);
-        throw new Error("Gmail access expired. Please reconnect Gmail.");
+        throw new Error(`${label} access expired. Please reconnect.`);
       }
-      throw new Error("Gmail is temporarily unavailable. Please try again.");
+      throw new Error(`${label} is temporarily unavailable. Please try again.`);
     }
   }
   return client;
 }
+
+export async function getGmailClient(userId:string){return getGoogleServiceClient(userId,"gmail");}
+export async function getCalendarClient(userId:string){return getGoogleServiceClient(userId,"calendar");}

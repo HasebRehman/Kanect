@@ -1,3 +1,4 @@
+import { CalendarCard } from "../../connectors/google/calendar-card";
 import { WorkspaceHeader } from "../../components/workspace-header";
 import { GmailMark } from "../../components/gmail-mark";
 import { BrandMark } from "../../components/brand-mark";
@@ -6,13 +7,14 @@ import { ArrowUpRight, Check, CircleHelp, LayoutGrid, ShieldCheck, Sparkles } fr
 import { GmailCard, type GmailConnectionStatus } from "../../connectors/google/card";
 
 export type DashboardProps = {
+  calendarStatus?:GmailConnectionStatus; calendarDisconnectControl?:ReactNode;
   canPermanentDelete?:boolean; canManage?: boolean; email: string; firstName: string; initials: string;
   gmailStatus: GmailConnectionStatus; aiConnections: number | null; profileReady: boolean;
   notice?: { message: string; success: boolean };
   signOutControl: ReactNode; disconnectControl: ReactNode;
 };
-export function DashboardView({canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
-  const connected = gmailStatus === "connected";
+export function DashboardView({calendarStatus="missing",calendarDisconnectControl,canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
+  const connectedCount = Number(gmailStatus === "connected") + Number(calendarStatus === "connected");
   return <div className="dashboard-app"><main className="dash-main">
     <WorkspaceHeader profile={{name:firstName,email,initials}} signOutControl={signOutControl}/>
     <section className="dash-welcome" aria-label="Welcome">
@@ -22,11 +24,11 @@ export function DashboardView({canPermanentDelete=false,canManage=false,email,fi
     {notice&&<div className={`dash-notice ${notice.success?"is-success":""}`} role="status"><ShieldCheck size={17}/><p>{notice.message}</p></div>}
     {!profileReady&&<div className="dash-notice" role="alert"><CircleHelp size={17}/><p>We could not load your account profile. Please refresh and try again.</p></div>}
     <section className="dash-overview-strip" aria-label="Workspace summary">
-      <div className="dash-summary-item"><span className="dash-summary-icon"><LayoutGrid size={22}/></span><div><strong>{gmailStatus==="unavailable"?"—":connected?"1":"0"}</strong><span>Connected apps</span></div></div>
+      <div className="dash-summary-item"><span className="dash-summary-icon"><LayoutGrid size={22}/></span><div><strong>{(gmailStatus==="unavailable"||calendarStatus==="unavailable")?"—":connectedCount}</strong><span>Connected apps</span></div></div>
       <div className="dash-summary-item"><span className="dash-summary-icon"><Sparkles size={22}/></span><div><strong>{aiConnections??"—"}</strong><span>AI connections</span></div><a href="/connect-ai" className="dash-ai-link">{aiConnections?"Manage your AI":"Connect your AI"}<ArrowUpRight size={15}/></a></div>
     </section>
-    <section className="dash-app-section" aria-labelledby="apps-heading"><div className="dash-section-heading"><div><span className="dash-eyebrow">YOUR APPS</span><h2 id="apps-heading">A little more connected.</h2></div><span className="dash-app-count">1 available app</span></div>
-      <div className="dash-app-grid"><GmailCard canPermanentDelete={canPermanentDelete} canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/></div>
+    <section className="dash-app-section" aria-labelledby="apps-heading"><div className="dash-section-heading"><div><span className="dash-eyebrow">YOUR APPS</span><h2 id="apps-heading">A little more connected.</h2></div><span className="dash-app-count">2 available apps</span></div>
+      <div className="dash-app-grid"><GmailCard canPermanentDelete={canPermanentDelete} canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/><CalendarCard status={calendarStatus} disconnectControl={calendarDisconnectControl}/></div>
     </section>
   </main></div>;
 }

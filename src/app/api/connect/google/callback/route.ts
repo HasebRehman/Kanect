@@ -9,15 +9,19 @@ import { getAuthEnv } from "@/lib/supabase/env";
 import { encryptToken, decryptToken } from "@/lib/token-crypto";
 import { googleClient, gmailScope } from "@/connectors/google/client";
 import { manageScope, fullMailScope } from "@/connectors/google/mail-actions-core";
+import { hasCalendarAccess } from "@/connectors/google/calendar-scopes";
+import { calendar } from "googleapis/build/src/apis/calendar/index.js";
 
-const attemptSchema = z.object({ state: z.string().length(64), verifier: z.string().min(32), user: z.uuid(), manage: z.boolean().default(false), permanent:z.boolean().default(false), return_to: z.string().refine(value=>!!safeSetupReturn(value)).optional() });
+const attemptSchema = z.object({ state: z.string().length(64), verifier: z.string().min(32), user: z.uuid(), service:z.enum(["gmail","calendar"]).default("gmail"), manage: z.boolean().default(false), permanent:z.boolean().default(false), return_to: z.string().refine(value=>!!safeSetupReturn(value)).optional() });
 export async function GET(request: Request) {
   await connection();
   const origin = getAuthEnv().NEXT_PUBLIC_APP_URL;
   let returnTo="/dashboard";
+  let service="gmail";
   const finish = (status: string) => {
     const target=new URL(returnTo,origin);
     target.searchParams.set("connection",status);
+    target.searchParams.set("service",service);
     const response = NextResponse.redirect(target);
     response.headers.set("Cache-Control", "no-store");
     return response;
@@ -33,16 +37,23 @@ export async function GET(request: Request) {
     const saved = attemptSchema.parse(JSON.parse(decryptToken(attempt, user.id)));
     const params = new URL(request.url).searchParams;
     if (saved.user !== user.id || params.get("state") !== saved.state) return finish("expired");
+    service=saved.service;
     if(saved.return_to) returnTo=saved.return_to;
     if (params.has("error")) return finish("cancelled");
     const code = z.string().min(1).parse(params.get("code"));
     const client = googleClient();
     const { tokens } = await client.getToken({ code, codeVerifier: saved.verifier });
     const scopes = (tokens.scope ?? "").split(" ");
-    if (!(saved.permanent ? scopes.includes(fullMailScope) : saved.manage ? scopes.includes(manageScope)||scopes.includes(fullMailScope) : scopes.includes(gmailScope) || scopes.includes(manageScope)||scopes.includes(fullMailScope)) || !tokens.access_token || !tokens.refresh_token) return finish("permission");
+    const allowed = saved.service==="calendar" ? hasCalendarAccess(scopes) : saved.permanent ? scopes.includes(fullMailScope) : saved.manage ? scopes.includes(manageScope)||scopes.includes(fullMailScope) : scopes.includes(gmailScope) || scopes.includes(manageScope)||scopes.includes(fullMailScope);
+    if (!allowed || !tokens.access_token || !tokens.refresh_token) return finish("permission");
+    if(saved.service==="calendar") {
+      client.setCredentials(tokens);
+      // Read-only probe confirms the enabled API and granted calendar access.
+      await calendar({version:"v3",auth:client}).calendarList.list({maxResults:1});
+    }
     const db = adminClient();
     const { error } = await db.from("connections").upsert({
-      user_id: user.id, provider: "google", service: "gmail", scopes,
+      user_id: user.id, provider: "google", service: saved.service, scopes,
       access_token_enc: encryptToken(tokens.access_token, user.id),
       refresh_token_enc: encryptToken(tokens.refresh_token, user.id),
       expires_at: new Date(tokens.expiry_date ?? Date.now() + 3600_000).toISOString(), status: "connected",

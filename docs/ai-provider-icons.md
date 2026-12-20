@@ -7,3 +7,5 @@ Original files downloaded unchanged from the providers on 2026-12-20. Brand name
 - Gemini: https://gemini.google/images/spark_4c.png (linked by https://gemini.google/about/)
 
 Images are displayed with their original colors and proportions.
+
+- Google Calendar: https://www.gstatic.com/images/branding/product/2x/calendar_2020q4_48dp.png (official Google-hosted asset, downloaded unchanged).
