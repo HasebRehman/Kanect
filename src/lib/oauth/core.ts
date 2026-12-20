@@ -6,7 +6,13 @@ export const ACTION_SCOPE = "gmail:actions";
 export const EMAIL_SCOPE = `${READ_SCOPE} ${ACTION_SCOPE}`;
 export const DELETE_SCOPE="gmail:delete";
 export const ALL_EMAIL_SCOPE=`${EMAIL_SCOPE} ${DELETE_SCOPE}`;
-export const scopeSchema = z.string().transform(value => [...new Set(value.trim().split(/\s+/))].sort((a,b)=>[READ_SCOPE,ACTION_SCOPE,DELETE_SCOPE].indexOf(a)-[READ_SCOPE,ACTION_SCOPE,DELETE_SCOPE].indexOf(b)).join(" ")).refine(value => value === READ_SCOPE || value === EMAIL_SCOPE || value===ALL_EMAIL_SCOPE, "Unsupported email scope.");
+export const CALENDAR_READ_SCOPE="calendar:read";
+export const ALL_APP_SCOPE=`${ALL_EMAIL_SCOPE} ${CALENDAR_READ_SCOPE}`;
+const scopeOrder=[READ_SCOPE,ACTION_SCOPE,DELETE_SCOPE,CALENDAR_READ_SCOPE];
+export const scopeSchema = z.string().transform(value=>[...new Set(value.trim().split(/\s+/))].sort((a,b)=>scopeOrder.indexOf(a)-scopeOrder.indexOf(b)).join(" ")).refine(value=>{
+ const scopes=value.split(" ");
+ return scopes.every(s=>scopeOrder.includes(s))&&(scopes.includes(READ_SCOPE)||scopes.includes(CALENDAR_READ_SCOPE))&&(!scopes.includes(ACTION_SCOPE)||scopes.includes(READ_SCOPE))&&(!scopes.includes(DELETE_SCOPE)||scopes.includes(ACTION_SCOPE));
+},"Unsupported app scopes.");
 export function canExecuteMail(scope: string) { return scope.split(" ").includes(ACTION_SCOPE); }
 export const ACCESS_SECONDS = 3600;
 export const REFRESH_SECONDS = 30 * 24 * 3600;
@@ -35,7 +41,7 @@ export const registrationSchema = z.object({
 export const authorizationSchema = z.object({
   client_id: z.string().min(1).max(200), redirect_uri: redirectSchema, response_type: z.literal("code"),
   code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/), code_challenge_method: z.literal("S256"),
-  state: z.string().max(2048).optional(), scope: scopeSchema.default(ALL_EMAIL_SCOPE), resource: z.string().max(2048),
+  state: z.string().max(2048).optional(), scope: scopeSchema.default(ALL_APP_SCOPE), resource: z.string().max(2048),
 });
 export type OAuthClient = { client_id: string; client_name: string; redirect_uris: string[]; token_endpoint_auth_method: string; secret_hash: string | null };
 export type AuthRequest = z.infer<typeof authorizationSchema> & { id: string; expires_at: string; consumed_at: string | null };
@@ -127,7 +133,7 @@ export function oauthService(repo: OAuthRepository, issuer: string) {
       } else if (form.grant_type === "refresh_token") {
         const existingScope = await repo.refreshScope(digest(form.refresh_token ?? ""), form.client_id, resource);
         if (!existingScope) throw new OAuthError("invalid_grant", "Reconnect your AI app.");
-        if (form.scope && (!scopeSchema.safeParse(form.scope).success || form.scope.split(" ").some(s=>!existingScope.split(" ").includes(s)))) throw new OAuthError("invalid_scope", "Reconnect and approve email actions; refresh cannot upgrade access.");
+        if (form.scope && (!scopeSchema.safeParse(form.scope).success || form.scope.split(" ").some(s=>!existingScope.split(" ").includes(s)))) throw new OAuthError("invalid_scope", "Reconnect and approve app permissions; refresh cannot upgrade access.");
         if (!await repo.rotateRefresh(digest(form.refresh_token ?? ""), form.client_id, resource, tokens.stored)) throw new OAuthError("invalid_grant", "Refresh token is invalid, expired, or already used. Reconnect your AI app.");
         tokens.response.scope = existingScope;
       } else throw new OAuthError("unsupported_grant_type", "Use authorization_code or refresh_token.");

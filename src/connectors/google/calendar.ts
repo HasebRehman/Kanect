@@ -12,6 +12,13 @@ export const calendarQuery=z.object({
  date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
  page_token:z.string().min(1).max(4096).optional(),
 }).strict().refine(v=>v.action!=="event"||!!v.event_id,{message:"Select an event."}).refine(v=>v.period!=="date"||!!v.date,{message:"Select a date."});
+export const calendarEventsInput=z.object({
+ calendar_id:z.string().min(1).max(1024).default("primary"),
+ timezone:z.string().max(100).refine(validTimezone).describe("User's IANA timezone. Ask if unknown; do not guess."),
+ period:z.enum(["today","upcoming","date"]).default("upcoming"),
+ date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+ page_token:z.string().min(1).max(4096).optional(),
+}).strict().refine(v=>v.period!=="date"||!!v.date,{message:"Select a date."});
 export function calendarRange(period:"today"|"upcoming"|"date",timezone:string,date?:string,now=new Date()){
  const instant=Temporal.Instant.fromEpochMilliseconds(now.getTime());
  const day=period==="date"?Temporal.PlainDate.from(date!).toZonedDateTime(timezone):instant.toZonedDateTimeISO(timezone).startOfDay();

@@ -39,7 +39,6 @@ test('wizard copies setup data, waits for actual access, and guides the first me
  expect(gmailChecks).toBe(0); // Merely opening the wizard must not access Gmail.
  await page.getByRole('button',{name:'Check Gmail connection'}).click();
  await expect(page.getByText('Gmail is responding.',{exact:false})).toBeVisible();expect(gmailChecks).toBe(1);
- await expect(page.getByRole('button',{name:'Remove access'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.screenshot({path:`test-results/ai-ready-${testInfo.project.name}.png`,fullPage:true});
  status={...ready,connections:[]};

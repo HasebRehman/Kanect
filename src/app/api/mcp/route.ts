@@ -1,13 +1,15 @@
+import { calendar } from "googleapis/build/src/apis/calendar/index.js";
+import { calendarReader } from "@/connectors/google/calendar";
 import { connection } from "next/server";
 import { gmail } from "googleapis/build/src/apis/gmail/index.js";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthEnv } from "@/lib/supabase/env";
 import { adminClient } from "@/lib/supabase/admin";
-import { getGmailClient } from "@/connectors/google/tokens";
+import { getGmailClient, getCalendarClient } from "@/connectors/google/tokens";
 import { gmailTools } from "@/connectors/google/gmail";
 import { handleMcpRequest, ToolError } from "@/lib/mcp/server";
 import { issuer, oauth } from "@/lib/oauth/store";
-import { ALL_EMAIL_SCOPE, DELETE_SCOPE, canExecuteMail, scopeSchema } from "@/lib/oauth/core";
+import { ALL_APP_SCOPE, READ_SCOPE, CALENDAR_READ_SCOPE, DELETE_SCOPE, canExecuteMail, scopeSchema } from "@/lib/oauth/core";
 import { chatPreview, confirmChatAction } from "@/lib/mcp/chat-actions";
 import { mailActions } from "@/connectors/google/mail-actions-store";
 
@@ -19,17 +21,17 @@ function headersFor(request: Request) {
   return {"Cache-Control":"private, no-store","Access-Control-Allow-Origin":request.headers.get("origin") ?? "*",Vary:"Origin","Access-Control-Expose-Headers":"WWW-Authenticate, MCP-Session-Id"};
 }
 function unauthorized(request: Request) {
-  return Response.json({error:"Sign in to Kanect or authorize this AI app through OAuth."},{status:401,headers:{...headersFor(request),"WWW-Authenticate":`Bearer resource_metadata="${issuer()}/.well-known/oauth-protected-resource", scope="${ALL_EMAIL_SCOPE}"`}});
+  return Response.json({error:"Sign in to Kanect or authorize this AI app through OAuth."},{status:401,headers:{...headersFor(request),"WWW-Authenticate":`Bearer resource_metadata="${issuer()}/.well-known/oauth-protected-resource", scope="${ALL_APP_SCOPE}"`}});
 }
 async function identity(request: Request) {
   const authorization=request.headers.get("authorization");
   if(authorization) {
     if(!authorization.startsWith("Bearer kaccess_") || authorization.length>512) return undefined;
     const identity=await oauth().authenticate(authorization.slice(7));
-    return identity&&scopeSchema.safeParse(identity.scope).success?{userId:identity.user_id,clientId:identity.client_id,canExecute:canExecuteMail(identity.scope),canDelete:identity.scope.split(" ").includes(DELETE_SCOPE)}:undefined;
+    return identity&&scopeSchema.safeParse(identity.scope).success?{userId:identity.user_id,clientId:identity.client_id,canExecute:canExecuteMail(identity.scope),canDelete:identity.scope.split(" ").includes(DELETE_SCOPE),canReadMail:identity.scope.split(" ").includes(READ_SCOPE),canReadCalendar:identity.scope.split(" ").includes(CALENDAR_READ_SCOPE)}:undefined;
   }
   const auth=await createClient(); const {data,error}=await auth.auth.getUser();
-  return error||!data.user?undefined:{userId:data.user.id,clientId:undefined,canExecute:false,canDelete:false};
+  return error||!data.user?undefined:{userId:data.user.id,clientId:undefined,canExecute:false,canDelete:false,canReadMail:true,canReadCalendar:true};
 }
 async function handle(request: Request) {
   await connection();
@@ -41,19 +43,27 @@ async function handle(request: Request) {
   const actor=userId;
   const id=actor.userId;
   const actions=mailActions(id,actor.clientId);
+  const requireMail=()=>{if(!actor.canReadMail)throw new ToolError("Approve Gmail access on this Kanect connection first.");};
   const response=await handleMcpRequest(request,{
     actions:{prepare:async input=>{
+      requireMail();
       const pending=await actions.prepare(input);
       return chatPreview(pending,actor.canExecute,actor.canDelete);
-    },execute:input=>confirmChatAction(input,actor.canExecute,actions,actor.canDelete),cancel:async actionId=>{const action=await actions.reject(actionId);return{action_id:action.id,status:action.status};},status:async actionId=>{const action=await actions.get(actionId);return{action_id:action.id,status:action.status,expires_at:action.expires_at};}},
+    },execute:input=>{requireMail();return confirmChatAction(input,actor.canExecute,actions,actor.canDelete);},cancel:async actionId=>{requireMail();const action=await actions.reject(actionId);return{action_id:action.id,status:action.status};},status:async actionId=>{requireMail();const action=await actions.get(actionId);return{action_id:action.id,status:action.status,expires_at:action.expires_at};}},
+    calendar:async()=>{
+      if(!actor.canReadCalendar)throw new ToolError("Reauthorize this same Kanect connection and approve Calendar access. No separate MCP connection is needed.");
+      try{return calendarReader(calendar({version:"v3",auth:await getCalendarClient(id)}));}
+      catch{throw new ToolError("Connect or reconnect Google Calendar from your Kanect dashboard, then try again.");}
+    },
     tools:async()=>{
+      requireMail();
       let client;
       try {client=await getGmailClient(id);} catch {throw new ToolError("Connect or reconnect Gmail from your Kanect dashboard, then try again.");}
       return gmailTools(gmail({version:"v1",auth:client}));
     },
     audit:async tool=>{
       const {error}=await adminClient().from("audit_log").insert({user_id:id,tool_name:tool});
-      if(error) throw new ToolError("Activity tracking is not ready. Apply the latest database migrations, including mail actions.");
+      if(error) throw new ToolError("Activity tracking is not ready. Apply the latest database migrations, including Calendar tools.");
     },
   });
   for(const [key,value] of Object.entries(headersFor(request))) response.headers.set(key,value);
