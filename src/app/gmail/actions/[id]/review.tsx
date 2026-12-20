@@ -1,15 +1,23 @@
 "use client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, ShieldCheck } from "lucide-react";
+import { useEffect, useState, useRef } from "react";
+import { ArrowLeft, CheckCircle2, ShieldCheck, X } from "lucide-react";
 import type { MailActionPreview } from "@/connectors/google/mail-actions-core";
 import { mailActionRequest } from "../../action-api";
 import "../../mail-actions.css";
 
 type Review = { email: string; pending: MailActionPreview; can_manage: boolean };
-export function ActionReview() {
-  const { id } = useParams<{ id: string }>();
+export function ActionReview({actionId,onClose}:{actionId?:string;onClose?:()=>void}={}) {
+  const params=useParams<{id?:string}>();
+  const id=actionId??params?.id??"";
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    if(!actionId)return;
+    const element=dialog.current,previous=document.body.style.overflow;
+    document.body.style.overflow="hidden";element?.showModal();
+    return()=>{element?.close();document.body.style.overflow=previous;};
+  },[actionId]);
   const [data, setData] = useState<Review | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,12 +44,12 @@ export function ActionReview() {
       try { setData(await mailActionRequest<Review>(`/api/gmail/actions?id=${encodeURIComponent(id)}`)); } catch { /* Keep the immutable preview visible; never auto-retry a mutation. */ }
     } finally { setBusy(false); }
   }
-  return <main className="mail-action-page"><Link href="/gmail" className="mail-action-back"><ArrowLeft size={16}/>Back to your inbox</Link><section className="mail-action-review"><span className="mail-action-eyebrow">KANECT · YOUR FINAL SAY</span><h1>{pending?.status === "completed" ? "All done." : "A moment to review."}</h1><p className="mail-action-muted">{data ? `Signed in as ${data.email}` : "Loading your action..."}</p>
+  const content=<section className="mail-action-review"><header className="mail-review-titlebar"><div><span className="mail-action-eyebrow">KANECT · YOUR FINAL SAY</span><h1 id="mail-review-title">{pending?.status === "completed" ? "All done." : "A moment to review."}</h1></div>{actionId&&<button type="button" className="mail-review-close" aria-label="Close review" disabled={busy} onClick={onClose}><X size={22}/></button>}</header>{!data&&<p className="mail-action-muted" role="status">Loading your action...</p>}
     {error && <p className="mail-action-error" role="alert">{error}</p>}
     {!data && error && <Link href={`/login?return_to=${encodeURIComponent(`/gmail/actions/${id}`)}`}>Sign in to the account that requested this action</Link>}
     {action && pending && <>
       <h2>{permanent ? "Permanently delete from Trash" : saving ? action.kind === "update_draft" ? "Update saved draft" : "Save a new draft" : sending ? action.kind === "reply" ? "Reply to email" : "Send email" : action.kind === "trash" ? "Move email to Trash" : "Restore email from Trash"}</h2>
-      <dl className="mail-action-details"><dt>Gmail account</dt><dd>{action.mailbox}</dd>{action.to && <><dt>To</dt><dd>{action.to.join(", ")}</dd></>}{action.from && <><dt>Original sender</dt><dd>{action.from}</dd></>}<dt>Subject</dt><dd>{action.subject || "(No subject)"}</dd>{action.message_id && <><dt>Selected message</dt><dd>{action.message_id}</dd></>}</dl>
+      <dl className="mail-action-details"><dt>Gmail account</dt><dd>{action.mailbox}</dd>{action.to && <><dt>To</dt><dd>{action.to.join(", ")}</dd></>}{action.from && <><dt>Original sender</dt><dd>{action.from}</dd></>}<dt>Subject</dt><dd>{action.subject || "(No subject)"}</dd>{!actionId && action.message_id && <><dt>Selected message</dt><dd>{action.message_id}</dd></>}</dl>
       {action.body && <div className="mail-action-body" dir="auto">{action.body}</div>}
       {pending.status === "completed" ? <p className="mail-action-success" role="status"><CheckCircle2 size={18}/>{permanent ? "Email permanently deleted." : sending ? "Email sent successfully." : action.kind === "trash" ? "Email moved to Trash." : saving ? "Draft saved successfully. No email was sent." : "Email restored from Trash."}</p> : pending.status === "rejected" ? <p role="status">Cancelled. No email was changed by this request.</p> : pending.status === "executing" || pending.status === "unknown" ? <p className="mail-action-error" role="status">{pending.status === "executing" ? "This action has started. " : "The outcome is uncertain. "}Check Gmail Drafts, Sent or Trash before creating another request. This request cannot run again.</p> : expired ? <p role="status">This request expired. Prepare a new action from your inbox or AI.</p> : <>
         {!data.can_manage ? <div className="mail-action-permissions"><p>Reconnect Gmail once to approve all email features. This updates your existing connection.</p><a href={`/api/connect/google?access=manage&return_to=${encodeURIComponent(`/gmail/actions/${id}`)}`} className="mail-action-primary">Reconnect for all features</a></div> : <>
@@ -51,6 +59,11 @@ export function ActionReview() {
         </>}
       </>}
     </>}
-    <p className="mail-action-reassurance"><ShieldCheck size={15}/>You can confirm here, or in an AI chat that you authorized for email actions.</p>
-  </section></main>;
+    {!actionId&&<p className="mail-action-reassurance"><ShieldCheck size={15}/>You can confirm here, or in an AI chat that you authorized for email actions.</p>}
+  </section>;
+  if(actionId)return <dialog ref={dialog} className="mail-action-modal" aria-labelledby="mail-review-title" onCancel={e=>{e.preventDefault();if(!busy)onClose?.();}} onClick={e=>{
+    if(e.target!==e.currentTarget||busy)return;const box=e.currentTarget.getBoundingClientRect();
+    if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)onClose?.();
+  }}>{content}{["completed","rejected","expired"].includes(pending?.status??"")&&<div className="mail-review-done"><button type="button" className="mail-action-primary" onClick={onClose}>Done</button></div>}</dialog>;
+  return <main className="mail-action-page"><Link href="/gmail" className="mail-action-back"><ArrowLeft size={16}/>Back to your inbox</Link>{content}</main>;
 }

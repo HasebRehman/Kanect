@@ -5,7 +5,7 @@ import { BrandMark } from "@/components/brand-mark";
 
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import {ActionReview} from "./actions/[id]/review";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Inbox, LoaderCircle, Mail, MailOpen, RefreshCw, Search, Star, Send, X, Tags, CircleAlert, PanelLeftClose, Trash2, Undo2, Reply, PenLine, ShieldAlert } from "lucide-react";
 import { folderQuery, mailDate, senderName, type EmailSummary, type EmailMessage } from "@/connectors/google/mail-view";
@@ -21,7 +21,8 @@ const folders = [
 function errorText(error: unknown) { return error instanceof MailRequestError ? error.message : "Something went wrong. Please try again."; }
 
 export function Mailbox() {
-  const router = useRouter();
+  const [pendingAction,setPendingAction]=useState<string|null>(null);
+  function reviewAction(id:string){setComposer(null);setSelected(null);setMessage(null);setActionBusy(false);setPendingAction(id);}
   const [canPermanentDelete,setCanPermanentDelete] = useState(false);
   const [permissionsChecked,setPermissionsChecked] = useState(false);
   const [canManage, setCanManage] = useState(false);
@@ -122,7 +123,7 @@ useEffect(() => {
     setActionBusy(true); setActionError("");
     try {
       const pending = await prepareAction(crypto.randomUUID(), kind==="send_draft" ? {kind,draft_id:message.draft_id!,draft_revision:message.draft_revision!} : {kind,message_id:message.id});
-      router.push(`/gmail/actions/${pending.id}`);
+      reviewAction(pending.id);
     } catch (cause) { setActionError(cause instanceof Error ? cause.message : "Could not prepare this action."); setActionBusy(false); }
   }
   return <div className="mail-app">
@@ -157,6 +158,7 @@ useEffect(() => {
         </div>
       </section><div className="mail-page-footer" aria-hidden="true"><span>&nbsp;</span></div>
     </main>
-    {composer&&<ActionComposer draft={composer==="edit"&&message?.draft_id&&message.draft_revision?{id:message.draft_id,revision:message.draft_revision,to:message.to_addresses??[],subject:message.subject,body:message.body}:undefined} reply={composer==="reply"&&message?.id?{id:message.id,subject:message.subject,from:message.from}:undefined} onClose={()=>setComposer(null)}/>}
+    {pendingAction&&<ActionReview key={pendingAction} actionId={pendingAction} onClose={()=>{setPendingAction(null);refresh();}}/>}
+    {composer&&<ActionComposer draft={composer==="edit"&&message?.draft_id&&message.draft_revision?{id:message.draft_id,revision:message.draft_revision,to:message.to_addresses??[],subject:message.subject,body:message.body}:undefined} reply={composer==="reply"&&message?.id?{id:message.id,subject:message.subject,from:message.from}:undefined} onClose={()=>setComposer(null)} onPrepared={reviewAction}/>}
   </div>;
 }

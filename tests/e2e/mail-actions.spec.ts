@@ -47,8 +47,12 @@ test('compose reviews exact recipients and content, then sends once after explic
   await page.getByRole('checkbox').check();
   await page.screenshot({path:`test-results/send-review-${info.project.name}.png`,fullPage:true});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  await confirm.click();await expect(page.getByRole('status')).toContainText('Email sent successfully.');
-  await page.reload();await expect(page.getByRole('status')).toContainText('Email sent successfully.');expect(fixture.confirms()).toBe(1);
+  await confirm.click();await expect(page.getByRole('dialog').getByRole('status')).toContainText('Email sent successfully.');
+  await expect(page).toHaveURL(/\/gmail$/);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();expect(fixture.confirms()).toBe(1);
 });
 test('reply uses a selected message; uncertain sends have no retry button',async({page})=>{
   const fixture=await fixtures(page,{uncertain:true});await page.goto('/gmail');
@@ -56,23 +60,23 @@ test('reply uses a selected message; uncertain sends have no retry button',async
   await page.getByRole('textbox',{name:'Message',exact:true}).fill('Yes, Friday works.');await page.getByRole('button',{name:'Review email',exact:true}).click();
   await expect(page.getByText('ayesha@example.com',{exact:true})).toBeVisible();
   await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Confirm and send'}).click();
-  await expect(page.getByRole('status')).toContainText('outcome is uncertain');
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('outcome is uncertain');
   await expect(page.getByRole('button',{name:'Confirm and send'})).toHaveCount(0);expect(fixture.confirms()).toBe(1);
 });
 test('Trash is previewed and can be cancelled without changing Gmail',async({page})=>{
   const fixture=await fixtures(page);await page.goto('/gmail');await page.getByRole('button',{name:/Ayesha/}).click();
   await page.getByRole('button',{name:'Move to Trash',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Move email to Trash'})).toBeVisible();
-  await expect(page.getByText('fixture-mail',{exact:true})).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Coffee this week?',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Confirm move to Trash'})).toBeDisabled();
-  await page.getByRole('button',{name:'Cancel request'}).click();await expect(page.getByRole('status')).toContainText('Cancelled.');expect(fixture.confirms()).toBe(0);
+  await page.getByRole('button',{name:'Cancel request'}).click();await expect(page.getByRole('dialog').getByRole('status')).toContainText('Cancelled.');expect(fixture.confirms()).toBe(0);
 });
 test('a trashed message can be restored only after review',async({page})=>{
   const fixture=await fixtures(page,{trashed:true});await page.goto('/gmail');await page.getByRole('button',{name:/Ayesha/}).click();
   await page.getByRole('button',{name:'Restore from Trash',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Restore email from Trash'})).toBeVisible();
   await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Confirm restore',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('Email restored from Trash.');expect(fixture.confirms()).toBe(1);
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Email restored from Trash.');expect(fixture.confirms()).toBe(1);
 });
 test('read-only users get permission upgrade; browser confirmation endpoint rejects AI and foreign origins',async({page,request},info)=>{
   await fixtures(page,{manage:false});await page.goto('/gmail');
@@ -94,8 +98,9 @@ test('the same connection saves a draft without sending and edits a saved draft'
   await page.getByRole('button',{name:'Review draft',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Save a new draft'})).toBeVisible();
   await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Confirm and save draft'}).click();
-  await expect(page.getByRole('status')).toContainText('No email was sent.');
-  await page.getByRole('link',{name:'Back to your inbox'}).click();
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('No email was sent.');
+  await expect(page).toHaveURL(/\/gmail$/);
+  await page.getByRole('button',{name:'Done',exact:true}).click();
   if(info.project.name==='mobile')await page.getByRole('button',{name:'Open navigation'}).click();
   await page.getByRole('navigation',{name:'Gmail folders'}).getByRole('button',{name:'Drafts',exact:true}).click();
   await page.getByRole('button',{name:/Ayesha/}).click();
@@ -106,7 +111,7 @@ test('the same connection saves a draft without sending and edits a saved draft'
   await expect(page.getByRole('heading',{name:'Update saved draft'})).toBeVisible();
   await expect(page.locator('.mail-action-body')).toHaveText('Here is the edited draft.');
   await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Confirm and save draft'}).click();
-  await expect(page.getByRole('status')).toContainText('Draft saved successfully.');expect(fixture.confirms()).toBe(2);
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Draft saved successfully.');expect(fixture.confirms()).toBe(2);
 });
 test('permanent delete permission is distinguished from core mail access',async({page})=>{
   await fixtures(page,{manage:true,permanent:false});await page.goto('/gmail');
