@@ -47,14 +47,21 @@ async function handle(request: Request) {
   const actions=mailActions(id,actor.clientId);
   const requireMail=()=>{if(!actor.canReadMail)throw new ToolError("Approve Gmail access on this Kanect connection first.");};
   const response=await handleMcpRequest(request,{
-    connectedApps:async()=>{const {data,error}=await adminClient().from("connections").select("service,status").eq("user_id",id);if(error)throw new ToolError("App status is unavailable.");return (data??[]).map(app=>({...app,ai_access:app.service==="gmail"?actor.canReadMail:app.service==="calendar"?actor.canReadCalendar:false}));},
+    connectedApps:async()=>{
+      const {data,error}=await adminClient().from("connections").select("service,status").eq("user_id",id);
+      if(error)throw new ToolError("App status is unavailable.");
+      const access = new Map([["gmail",actor.canReadMail],["calendar",actor.canReadCalendar]]);
+      return (data??[]).map(app=>({
+        ...app, ai_access:app.status==="connected" && access.get(app.service)===true,
+      }));
+    },
     actions:{prepare:async input=>{
       requireMail();
       const pending=await actions.prepare(input);
       return chatPreview(pending,actor.canExecute,actor.canDelete);
     },execute:input=>{requireMail();return confirmChatAction(input,actor.canExecute,actions,actor.canDelete);},cancel:async actionId=>{requireMail();const action=await actions.reject(actionId);return{action_id:action.id,status:action.status};},status:async actionId=>{requireMail();const action=await actions.get(actionId);return{action_id:action.id,status:action.status,expires_at:action.expires_at};}},
     calendar:async()=>{
-      if(!actor.canReadCalendar)throw new ToolError("Reauthorize this same Kanect connection and approve Calendar access. No separate MCP connection is needed.");
+      if(!actor.canReadCalendar)throw new ToolError("Calendar access is disabled for this AI. Check automatic sharing in Kanect or approve Calendar on this same connection. Keep the existing plugin.");
       try{return calendarReader(calendar({version:"v3",auth:await getCalendarClient(id)}));}
       catch{throw new ToolError("Connect or reconnect Google Calendar from your Kanect dashboard, then try again.");}
     },

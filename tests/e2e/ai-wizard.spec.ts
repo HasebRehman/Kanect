@@ -14,7 +14,7 @@ test('wizard copies setup data, waits for actual access, and guides the first me
  await publicPreview(page);await clipboard(page);
  await context.route('https://chatgpt.com/**',route=>route.fulfill({body:'Fixture AI setup'}));
  await page.route('**/api/ai-connections/status',route=>route.fulfill({json:status}));
- await page.route('**/api/mcp',route=>{const body=route.request().postDataJSON();expect(body.params.name).toBe('list_labels');gmailChecks++;return route.fulfill({json:{jsonrpc:'2.0',id:body.id,result:{content:[{type:'text',text:JSON.stringify({labels:[{name:'INBOX'}]})}]}}});});
+ await page.route('**/api/mcp',route=>{const body=route.request().postDataJSON();expect(body.params.name).toBe('kanect_read');expect(body.params.arguments.operation).toBe('list_labels');gmailChecks++;return route.fulfill({json:{jsonrpc:'2.0',id:body.id,result:{content:[{type:'text',text:JSON.stringify({labels:[{name:'INBOX'}]})}]}}});});
  await page.goto('/connect-ai');await expect(page.getByText('friend@example.com',{exact:true})).toBeVisible();
  await page.screenshot({path:`test-results/ai-choose-${testInfo.project.name}.png`,fullPage:true});
  await page.getByRole('button',{name:/ChatGPT Bring/}).click();await page.getByRole('button',{name:'Continue with ChatGPT'}).click();
@@ -37,20 +37,20 @@ test('wizard copies setup data, waits for actual access, and guides the first me
  await page.getByRole('button',{name:'Copy first message'}).click();
  expect(await page.evaluate(()=>(window as unknown as {copiedText:string}).copiedText)).toContain('latest 5 unread emails');
  expect(gmailChecks).toBe(0); // Merely opening the wizard must not access Gmail.
- await page.getByRole('button',{name:'Check Gmail connection'}).click();
- await expect(page.getByText('Gmail is responding.',{exact:false})).toBeVisible();expect(gmailChecks).toBe(1);
+ await page.getByRole('button',{name:'Test connected apps'}).click();
+ await expect(page.getByText('Your connected apps are responding.',{exact:false})).toBeVisible();expect(gmailChecks).toBe(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await page.screenshot({path:`test-results/ai-ready-${testInfo.project.name}.png`,fullPage:true});
  status={...ready,connections:[]};
  await page.evaluate(()=>window.history.pushState(null,"","/connect-ai?revoked=1"));
  await expect(page.getByRole("heading",{name:"Finish your connection first."})).toBeVisible();
 });
-test('Gmail must be connected for the current account before opening an AI',async({page})=>{
+test('An app must be connected for the current account before opening an AI',async({page})=>{
  await publicPreview(page);
  await page.route('**/api/ai-connections/status',route=>route.fulfill({json:{...ready,gmail:'missing'}}));
  await page.goto('/connect-ai');await page.getByRole('button',{name:/Claude A little/}).click();await page.getByRole('button',{name:'Continue with Claude'}).click();
- await expect(page.getByRole('heading',{name:'Connect Gmail for this account first.'})).toBeVisible();
- await expect(page.getByRole('link',{name:'Connect Gmail',exact:true})).toHaveAttribute('href','/api/connect/google?return_to=%2Fconnect-ai%3Fai%3Dclaude');
+ await expect(page.getByRole('heading',{name:'Connect an app first.'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Choose an app',exact:true})).toHaveAttribute('href','/dashboard');
  await expect(page.getByText('Open Claude',{exact:true})).toHaveAttribute('aria-disabled','true');
 });
 test('clipboard failures have a manual copy fallback',async({page})=>{
@@ -60,4 +60,19 @@ test('clipboard failures have a manual copy fallback',async({page})=>{
  await expect(page.getByRole('button',{name:'Copy link',exact:true})).toBeEnabled();await page.getByRole('button',{name:'Copy link',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Copy link manually'})).toHaveValue('https://kanect.example/api/mcp');
  await page.getByText('Need a little help?',{exact:true}).click();await expect(page.getByText('Use Dynamic Client Registration', {exact:false})).toBeVisible();
+});
+test('existing AI skips installation and checks Calendar without Gmail',async({page})=>{
+ await page.route('**/api/ai-connections/status',route=>route.fulfill({json:{...ready,gmail:'missing',calendar:'connected',connections:[{...grant,canCalendar:true}]}}));
+ await page.route('**/api/mcp',route=>{
+   const {params}=route.request().postDataJSON();
+   expect(params).toEqual({name:'kanect_read',arguments:{operation:'list_calendars',input:{}}});
+   return route.fulfill({json:{result:{content:[{type:'text',text:'{"calendars":[]}'}]}}});
+ });
+ await page.goto('/connect-ai');
+ await page.getByText('Already connected',{exact:true}).click();
+ await page.getByRole('button',{name:'Continue with ChatGPT'}).click();
+ await expect(page.getByText(/show my Google Calendar meetings/)).toBeVisible();
+ await expect(page.getByText('Copy your connection link')).toHaveCount(0);
+ await page.getByRole('button',{name:'Test connected apps'}).click();
+ await expect(page.getByText(/Your connected apps are responding/)).toBeVisible();
 });

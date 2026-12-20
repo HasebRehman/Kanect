@@ -8,6 +8,35 @@ import {calendarReader} from "../src/connectors/google/calendar.ts";
 import {handleMcpRequest,ToolError} from "../src/lib/mcp/server.ts";
 import type {GmailTools} from "../src/connectors/google/gmail.ts";
 function request(method:string,params:unknown={}){return new Request("https://kanect.example/api/mcp",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});}
+test("cached read gateway follows live Calendar availability and enforces validation and revocation",async()=>{
+ let enabled=false;
+ const api={events:{list:async()=>({data:{items:[{id:"event",summary:"Planning"}]}})}} as unknown as calendar_v3.Calendar;
+ const deps={
+   connectedApps:async()=>[{service:"calendar",status:"connected",ai_access:enabled}],
+   calendar:async()=>{if(!enabled)throw new ToolError("Access disabled");return calendarReader(api);},
+   tools:async()=>{throw new Error("Unexpected Gmail call");},audit:async()=>{},
+   actions:{prepare:async()=>({}),status:async()=>({})}
+ };
+ async function call(name:string,args:object){
+   const response=await handleMcpRequest(request("tools/call",{name,arguments:args}),deps);
+   return (await response.json()).result;
+ }
+ const args={operation:"list_calendar_events",input:{period:"upcoming",timezone:"Asia/Karachi"}};
+ assert.equal((await call("kanect_read",args)).isError,true);
+ enabled=true;
+ const catalog=JSON.parse((await call("kanect_discover",{})).content[0].text);
+ const events=catalog.operations.find((op:{name:string})=>op.name===args.operation);
+ assert.equal(events.service,"calendar");
+ assert.match(events.description,/30 calendar days/);
+ assert.deepEqual(events.input_schema.required,["timezone"]);
+ assert.equal((await call("kanect_read",{...args,input:{}})).isError,true);
+ const result=await call("kanect_read",args);
+ assert.equal(JSON.parse(result.content[0].text).events[0].title,"Planning");
+ const direct=await call(args.operation,args.input);
+ assert.deepEqual(JSON.parse(result.content[0].text).events,JSON.parse(direct.content[0].text).events);
+ enabled=false;
+ assert.equal((await call("kanect_read",args)).isError,true);
+});
 test("one OAuth client and grant support Gmail and Calendar; old tokens never gain Calendar by refresh",async()=>{
  const {db,repo}=await testDatabase();try{
   await db.exec("create table audit_log(tool_name text constraint audit_log_tool_name_check check(tool_name='search_emails'))");
