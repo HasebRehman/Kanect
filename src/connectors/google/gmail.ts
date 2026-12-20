@@ -41,7 +41,7 @@ export function formatMessage(message: gmail_v1.Schema$Message) {
     id: message.id, thread_id: message.threadId,
     subject: header("subject"), from: header("from"), to: header("to"), date: header("date"),
     received_at: message.internalDate && Number.isFinite(Number(message.internalDate)) && !Number.isNaN(new Date(Number(message.internalDate)).getTime()) ? new Date(Number(message.internalDate)).toISOString() : undefined,
-    labels: message.labelIds ?? [], snippet: message.snippet ?? "",
+    labels: message.labelIds ?? [], snippet: convert((message.snippet ?? "").replaceAll("<","&lt;").replaceAll(">","&gt;"), {wordwrap:false}),
     body: text.slice(0, MAX_BODY), truncated: text.length > MAX_BODY || html.length > 500_000,
     body_available: text.length > 0,
     note: text ? undefined : "No readable body available. Attachments are not included.",

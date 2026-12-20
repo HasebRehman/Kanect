@@ -11,10 +11,6 @@ export function calendarActions(userId:string,clientId="website"){
  const db=adminClient();
  const own=()=>db.from("calendar_actions").select("*").eq("user_id",userId).eq("client_id",clientId);
  async function api(){
-  if(clientId!=="website"){
-   const {data,error}=await db.from("ai_app_sharing").select("calendar_actions").eq("user_id",userId).maybeSingle();
-   if(error||!data?.calendar_actions)throw Error("Allow AI Calendar changes in your Kanect dashboard first.");
-  }
   return calendar({version:"v3",auth:await getCalendarClient(userId)});
  }
  async function get(id:string){

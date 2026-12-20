@@ -1,34 +1,39 @@
 import { CalendarCard } from "../../connectors/google/calendar-card";
+import Image from "next/image";
 import { WorkspaceHeader } from "../../components/workspace-header";
 import { GmailMark } from "../../components/gmail-mark";
 import { BrandMark } from "../../components/brand-mark";
 import type { ReactNode } from "react";
-import { ArrowUpRight, Check, CircleHelp, LayoutGrid, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowUpRight, CircleHelp, LayoutGrid, ShieldCheck, Sparkles } from "lucide-react";
 import { GmailCard, type GmailConnectionStatus } from "../../connectors/google/card";
 
 export type DashboardProps = {
-  sharingControl?:ReactNode;
   calendarStatus?:GmailConnectionStatus; calendarDisconnectControl?:ReactNode;
   canPermanentDelete?:boolean; canManage?: boolean; email: string; firstName: string; initials: string;
   gmailStatus: GmailConnectionStatus; aiConnections: number | null; profileReady: boolean;
   notice?: { message: string; success: boolean };
   signOutControl: ReactNode; disconnectControl: ReactNode;
 };
-export function DashboardView({sharingControl,calendarStatus="missing",calendarDisconnectControl,canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
+export function DashboardView({calendarStatus="missing",calendarDisconnectControl,canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
   const connectedCount = Number(gmailStatus === "connected") + Number(calendarStatus === "connected");
   return <div className="dashboard-app"><main className="dash-main">
     <WorkspaceHeader profile={{name:firstName,email,initials}} signOutControl={signOutControl}/>
     <section className="dash-welcome" aria-label="Welcome">
       <div><span className="dash-eyebrow">YOUR PERSONAL WORKSPACE</span><h1>Hello, {firstName}<span>.</span></h1><p>Your apps and AI, together in one place.</p></div>
-      <div className="dash-welcome-art" aria-hidden="true"><span className="dash-art-orbit"/><span className="dash-art-center"><BrandMark size={66}/></span><span className="dash-art-app gmail"><GmailMark size={28}/></span><span className="dash-art-app ai"><Sparkles size={22}/></span><span className="dash-art-check"><Check size={13}/></span></div>
+      <div className="dash-workspace-art" aria-hidden="true">
+       <svg className="dash-workspace-links" viewBox="0 0 270 136" fill="none"><path d="M51 44C80 44 76 68 100 68M170 68C194 68 190 92 219 92" stroke="#b6cca2" strokeWidth="1.4"/><circle cx="78" cy="56" r="3" fill="#a2bc8b"/><circle cx="192" cy="80" r="3" fill="#a2bc8b"/></svg>
+       <span className="dash-workspace-app dash-workspace-gmail"><GmailMark size={28}/></span>
+       <span className="dash-workspace-hub"><BrandMark size={66}/></span>
+       <span className="dash-workspace-app dash-workspace-calendar"><Image src="/brand/calendar-official.png" alt="" width={28} height={28} unoptimized/></span>
+      </div>
     </section>
     {notice&&<div className={`dash-notice ${notice.success?"is-success":""}`} role="status"><ShieldCheck size={17}/><p>{notice.message}</p></div>}
     {!profileReady&&<div className="dash-notice" role="alert"><CircleHelp size={17}/><p>We could not load your account profile. Please refresh and try again.</p></div>}
     <section className="dash-overview-strip" aria-label="Workspace summary">
       <div className="dash-summary-item"><span className="dash-summary-icon"><LayoutGrid size={22}/></span><div><strong>{(gmailStatus==="unavailable"||calendarStatus==="unavailable")?"—":connectedCount}</strong><span>Connected apps</span></div></div>
-      <div className="dash-summary-item"><span className="dash-summary-icon"><Sparkles size={22}/></span><div><strong>{aiConnections??"—"}</strong><span>AI connections</span></div><a href="/connect-ai" className="dash-ai-link">{aiConnections?"Manage your AI":"Connect your AI"}<ArrowUpRight size={15}/></a></div>
+      <div className="dash-summary-item"><span className="dash-summary-icon"><Sparkles size={20}/></span><div><strong>{aiConnections??"—"}</strong><span>AI connections</span></div></div>
+      <div className="dash-summary-action"><a href="/connect-ai" className="dash-ai-link">{aiConnections?"Manage your AI":"Connect your AI"}<ArrowUpRight size={15}/></a></div>
     </section>
-    {sharingControl&&<section className="dash-sharing" aria-label="AI app sharing"><h2>One AI connection, all your apps.</h2>{sharingControl}</section>}
     <section className="dash-app-section" aria-labelledby="apps-heading"><div className="dash-section-heading"><div><span className="dash-eyebrow">YOUR APPS</span><h2 id="apps-heading">A little more connected.</h2></div><span className="dash-app-count">2 available apps</span></div>
       <div className="dash-app-grid"><GmailCard canPermanentDelete={canPermanentDelete} canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/><CalendarCard status={calendarStatus} disconnectControl={calendarDisconnectControl}/></div>
     </section>

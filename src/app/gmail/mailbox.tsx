@@ -1,7 +1,6 @@
 "use client";
 import { EmailModal } from "./email-modal";
 import { EmailContent } from "./email-content";
-import { GmailMark } from "@/components/gmail-mark";
 import { BrandMark } from "@/components/brand-mark";
 
 
@@ -129,13 +128,11 @@ useEffect(() => {
   return <div className="mail-app">
     <aside className={`mail-sidebar ${sidebar ? "is-open" : ""}`} aria-label="Mail navigation">
       <Link href="/dashboard" className="mail-brand"><BrandMark size={40}/><span>kanect<span className="mail-brand-dot">.</span></span></Link>
-      <p className="mail-nav-caption">YOUR APPS</p>
-      <div className="mail-active-app"><span className="gmail-mark"><GmailMark size={22}/></span><strong>Gmail</strong></div>
       <button className="mail-compose-trigger" disabled={!canManage} onClick={()=>{setComposer("new");setSidebar(false);}}><PenLine size={15}/>Compose email</button><nav className="mail-folders" aria-label="Gmail folders">{folders.map(({ id, name, icon: Icon }) => <button key={id} onClick={() => switchFolder(id)} aria-current={folder === id ? "page" : undefined}><Icon size={18} strokeWidth={1.7} /><span>{name}</span>{id === "inbox" && folder === "inbox" && !loading && unread > 0 && <span className="mail-folder-count" title="Unread messages on this page">{unread}</span>}</button>)}</nav>
     </aside>
     {sidebar && <button className="mail-scrim" aria-label="Close navigation" onClick={() => setSidebar(false)} />}
     <main className="mail-main">
-      <header className="mail-topbar"><div className="mail-breadcrumb"><button className="mail-icon-button mail-menu" onClick={() => setSidebar(true)} aria-label="Open navigation"><PanelLeftClose size={20} /></button><span>Workspace</span><span>/</span><strong>Gmail</strong></div><div className="mail-topbar-right"><Link href="/connect-ai" className="mail-private">Connect your AI<ArrowUpRight size={16} aria-hidden="true" /></Link></div></header>
+      <header className="mail-topbar"><div className="mail-breadcrumb"><button className="mail-icon-button mail-menu" onClick={() => setSidebar(true)} aria-label="Open navigation"><PanelLeftClose size={20} /></button><Link href="/dashboard">Workspace</Link><span>/</span><strong>Gmail</strong></div><div className="mail-topbar-right"><Link href="/connect-ai" className="mail-private">Connect your AI<ArrowUpRight size={16} aria-hidden="true" /></Link></div></header>
 
       {permissionsChecked&&canManage&&!canPermanentDelete&&<div className="mail-action-permissions" role="status"><p>Read, send, drafts and Trash work. Permanent deletion has not been approved by Google.</p><a href="/api/connect/google?return_to=%2Fgmail" className="mail-action-primary">Approve permanent deletion</a><p>This reconnects the same Gmail account and asks Google for full mail permission.</p></div>}
       {permissionError&&<p className="mail-write-notice" role="status">{permissionError}</p>}
@@ -152,7 +149,7 @@ useEffect(() => {
           {selected&&<EmailModal onClose={closeEmail}>          <section className={`mail-reader ${selected ? "is-visible" : ""}`} aria-label="Email reader" aria-busy={reading}>
             <>
               <div className="mail-reader-toolbar"><button className="mail-icon-button" onClick={closeEmail} aria-label="Close email"><X size={17} /></button></div>
-              <div className="mail-reader-content"><h2 ref={readerRef} tabIndex={-1}>{heading?.subject || "(No subject)"}</h2><div className="mail-reader-sender"><span className="mail-sender-avatar tone-0">{senderName(heading?.from ?? "").slice(0, 1).toUpperCase()}</span><div><strong>{senderName(heading?.from ?? "")}</strong><p className="mail-reader-address">{heading?.from}</p>{message?.to && <p className="mail-reader-address">To: {message.to}</p>}<time>{mailDate(heading?.received_at ?? heading?.date ?? "", true)}</time></div></div>
+              <div className="mail-reader-content"><h2 ref={readerRef} tabIndex={-1}>{heading?.subject || "(No subject)"}</h2><div className="mail-reader-sender"><span className="mail-sender-avatar tone-0">{senderName(heading?.from ?? "").slice(0, 1).toUpperCase()}</span><div><strong>{senderName(heading?.from ?? "")}</strong><p className="mail-reader-address">{heading?.from}</p>{message?.to && <p className="mail-reader-address">To: {message.to}</p>}</div><time className="mail-reader-date">{mailDate(heading?.received_at ?? heading?.date ?? "", true)}</time></div>
                 {reading ? <div className="mail-reading" role="status"><LoaderCircle size={19} className="mail-spin" />Opening your email…</div> : readError ? <div className="mail-read-error" role="alert"><p>{readError}</p><button onClick={() => { setReading(true); setReadError(""); setReadRetry(value => value + 1); }}>Try again</button></div> : message && <><div className="mail-action-toolbar">{message.draft_id ? <><button disabled={!canManage||!message.editable||actionBusy} onClick={()=>setComposer("edit")}><PenLine size={15}/>Edit draft</button><button disabled={!canManage||!message.editable||actionBusy} onClick={()=>void changeMessage("send_draft")}><Send size={15}/>Send draft</button>{!message.editable&&<p className="mail-write-notice">This draft contains unsupported formatting or attachments. Edit it in Gmail.</p>}</> : <><button disabled={!canManage||actionBusy} onClick={()=>setComposer("reply")}><Reply size={15}/>Reply</button><button disabled={!canManage||actionBusy} onClick={()=>void changeMessage(message.labels.includes("TRASH")?"restore":"trash")}>{message.labels.includes("TRASH")?<Undo2 size={15}/>:<Trash2 size={15}/ >}{actionBusy?"Preparing...":message.labels.includes("TRASH")?"Restore from Trash":"Move to Trash"}</button></>}</div>{actionError&&<p className="mail-action-error" role="alert">{actionError}</p>}<EmailContent key={message.id} id={message.id!} draft={!!message.draft_id} text={message.body || message.note || "This email has no readable body."}/>{message.truncated && <p className="mail-body-note">This is a long email. Showing the first 50,000 characters.</p>}</>}
               </div>
             </>

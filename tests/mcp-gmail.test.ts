@@ -42,6 +42,11 @@ test('raw provider errors never appear in tool responses', async () => {
   assert.ok(body.includes('isError'));
   assert.ok(!body.includes('secret-provider-credential'));
 });
+
+test('mail summaries decode HTML entities while preserving literal text',()=>{
+ const message=formatMessage({snippet:"You&#39;re invited &amp; welcome <team>"});
+ assert.equal(message.snippet,"You're invited & welcome <team>");
+});
 test('multipart mail returns plain text, omits HTML and caps body size', () => {
   const message = formatMessage({ payload: { mimeType: 'multipart/alternative', parts: [
     { mimeType: 'text/html', body: { data: Buffer.from('<script>bad</script>').toString('base64url') } },
