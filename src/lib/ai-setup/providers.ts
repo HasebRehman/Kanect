@@ -5,7 +5,7 @@
     addTitle: "Add Kanect in ChatGPT", addText: "Open Plugins, choose Add, then Add custom MCP server. Some accounts show this under Apps.",
     finishText: "Create the plugin, then sign in when asked. On the Kanect permission page, choose Allow email actions.",
     chatText: "Start a new chat, type @, and select Kanect from the list before sending your message.",
-    help: "In Advanced OAuth settings, use automatic registration (DCR). Leave client ID and secret empty. For chat actions request scopes gmail:read gmail:actions gmail:delete calendar:read.",
+    help: "In Advanced OAuth settings, use automatic registration (DCR). Leave client ID and secret empty. For chat actions request scopes gmail:read gmail:actions gmail:delete calendar:read apps:read.",
   },
   claude: {
     name: "Claude", icon: "/brand/claude-official.png", tagline: "A little more context for Claude.",
@@ -13,7 +13,7 @@
     addTitle: "Add Kanect in Claude", addText: "Open Settings, then Connectors. Add a custom web connector and name it Kanect.",
     finishText: "Connect the new connector. Sign in to Kanect and choose Allow email actions on the permission page.",
     chatText: "Open a new chat and enable the Kanect connector before sending your message.",
-    help: "Choose OAuth for sign-in and Automatic registration (DCR) for the OAuth client. For chat actions request scopes gmail:read gmail:actions gmail:delete calendar:read.",
+    help: "Choose OAuth for sign-in and Automatic registration (DCR) for the OAuth client. For chat actions request scopes gmail:read gmail:actions gmail:delete calendar:read apps:read.",
   },
   gemini: {
     name: "Gemini", icon: "/brand/gemini-official.png", tagline: "Your Gmail, with a Gemini perspective.",
@@ -21,7 +21,7 @@
     addTitle: "Add Kanect in Gemini", addText: "In Gemini Apps Developer Mode, choose Create new to add a custom app.",
     finishText: "Connect and approve the permission request. Save the app as Kanect after its actions appear.",
     chatText: "Select or @mention Kanect in your Gemini chat, then send your message.",
-    help: "Use Dynamic Client Registration in the authentication options. For chat actions request scopes gmail:read gmail:actions gmail:delete calendar:read. You do not need a client ID or secret. This feature may not be available on every account.",
+    help: "Use Dynamic Client Registration in the authentication options. For chat actions request scopes gmail:read gmail:actions gmail:delete calendar:read apps:read. You do not need a client ID or secret. This feature may not be available on every account.",
   },
 } as const;
 export type ProviderId = keyof typeof providers;

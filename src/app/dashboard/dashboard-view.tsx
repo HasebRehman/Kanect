@@ -7,13 +7,14 @@ import { ArrowUpRight, Check, CircleHelp, LayoutGrid, ShieldCheck, Sparkles } fr
 import { GmailCard, type GmailConnectionStatus } from "../../connectors/google/card";
 
 export type DashboardProps = {
+  sharingControl?:ReactNode;
   calendarStatus?:GmailConnectionStatus; calendarDisconnectControl?:ReactNode;
   canPermanentDelete?:boolean; canManage?: boolean; email: string; firstName: string; initials: string;
   gmailStatus: GmailConnectionStatus; aiConnections: number | null; profileReady: boolean;
   notice?: { message: string; success: boolean };
   signOutControl: ReactNode; disconnectControl: ReactNode;
 };
-export function DashboardView({calendarStatus="missing",calendarDisconnectControl,canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
+export function DashboardView({sharingControl,calendarStatus="missing",calendarDisconnectControl,canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
   const connectedCount = Number(gmailStatus === "connected") + Number(calendarStatus === "connected");
   return <div className="dashboard-app"><main className="dash-main">
     <WorkspaceHeader profile={{name:firstName,email,initials}} signOutControl={signOutControl}/>
@@ -27,6 +28,7 @@ export function DashboardView({calendarStatus="missing",calendarDisconnectContro
       <div className="dash-summary-item"><span className="dash-summary-icon"><LayoutGrid size={22}/></span><div><strong>{(gmailStatus==="unavailable"||calendarStatus==="unavailable")?"—":connectedCount}</strong><span>Connected apps</span></div></div>
       <div className="dash-summary-item"><span className="dash-summary-icon"><Sparkles size={22}/></span><div><strong>{aiConnections??"—"}</strong><span>AI connections</span></div><a href="/connect-ai" className="dash-ai-link">{aiConnections?"Manage your AI":"Connect your AI"}<ArrowUpRight size={15}/></a></div>
     </section>
+    {sharingControl&&<section className="dash-sharing" aria-label="AI app sharing"><h2>One AI connection, all your apps.</h2>{sharingControl}</section>}
     <section className="dash-app-section" aria-labelledby="apps-heading"><div className="dash-section-heading"><div><span className="dash-eyebrow">YOUR APPS</span><h2 id="apps-heading">A little more connected.</h2></div><span className="dash-app-count">2 available apps</span></div>
       <div className="dash-app-grid"><GmailCard canPermanentDelete={canPermanentDelete} canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/><CalendarCard status={calendarStatus} disconnectControl={calendarDisconnectControl}/></div>
     </section>

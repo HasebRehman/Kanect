@@ -7,13 +7,18 @@ export const EMAIL_SCOPE = `${READ_SCOPE} ${ACTION_SCOPE}`;
 export const DELETE_SCOPE="gmail:delete";
 export const ALL_EMAIL_SCOPE=`${EMAIL_SCOPE} ${DELETE_SCOPE}`;
 export const CALENDAR_READ_SCOPE="calendar:read";
-export const ALL_APP_SCOPE=`${ALL_EMAIL_SCOPE} ${CALENDAR_READ_SCOPE}`;
-const scopeOrder=[READ_SCOPE,ACTION_SCOPE,DELETE_SCOPE,CALENDAR_READ_SCOPE];
+export const APPS_READ_SCOPE="apps:read";
+export const ALL_APP_SCOPE=`${ALL_EMAIL_SCOPE} ${CALENDAR_READ_SCOPE} ${APPS_READ_SCOPE}`;
+const scopeOrder=[READ_SCOPE,ACTION_SCOPE,DELETE_SCOPE,CALENDAR_READ_SCOPE,APPS_READ_SCOPE];
 export const scopeSchema = z.string().transform(value=>[...new Set(value.trim().split(/\s+/))].sort((a,b)=>scopeOrder.indexOf(a)-scopeOrder.indexOf(b)).join(" ")).refine(value=>{
  const scopes=value.split(" ");
- return scopes.every(s=>scopeOrder.includes(s))&&(scopes.includes(READ_SCOPE)||scopes.includes(CALENDAR_READ_SCOPE))&&(!scopes.includes(ACTION_SCOPE)||scopes.includes(READ_SCOPE))&&(!scopes.includes(DELETE_SCOPE)||scopes.includes(ACTION_SCOPE));
+ return scopes.every(s=>scopeOrder.includes(s))&&(scopes.includes(READ_SCOPE)||scopes.includes(CALENDAR_READ_SCOPE)||scopes.includes(APPS_READ_SCOPE))&&(!scopes.includes(ACTION_SCOPE)||scopes.includes(READ_SCOPE))&&(!scopes.includes(DELETE_SCOPE)||scopes.includes(ACTION_SCOPE));
 },"Unsupported app scopes.");
 export function canExecuteMail(scope: string) { return scope.split(" ").includes(ACTION_SCOPE); }
+export function appReadPermissions(scope:string,shareConnectedApps?:boolean){
+ const scopes=scope.split(" ");const all=shareConnectedApps??scopes.includes(APPS_READ_SCOPE);
+ return {canReadMail:all||scopes.includes(READ_SCOPE),canReadCalendar:all||scopes.includes(CALENDAR_READ_SCOPE)};
+}
 export const ACCESS_SECONDS = 3600;
 export const REFRESH_SECONDS = 30 * 24 * 3600;
 export function digest(value: string) { return createHash("sha256").update(value).digest("hex"); }

@@ -9,7 +9,7 @@ import { getGmailClient, getCalendarClient } from "@/connectors/google/tokens";
 import { gmailTools } from "@/connectors/google/gmail";
 import { handleMcpRequest, ToolError } from "@/lib/mcp/server";
 import { issuer, oauth } from "@/lib/oauth/store";
-import { ALL_APP_SCOPE, READ_SCOPE, CALENDAR_READ_SCOPE, DELETE_SCOPE, canExecuteMail, scopeSchema } from "@/lib/oauth/core";
+import { ALL_APP_SCOPE, appReadPermissions, DELETE_SCOPE, canExecuteMail, scopeSchema } from "@/lib/oauth/core";
 import { chatPreview, confirmChatAction } from "@/lib/mcp/chat-actions";
 import { mailActions } from "@/connectors/google/mail-actions-store";
 
@@ -28,7 +28,9 @@ async function identity(request: Request) {
   if(authorization) {
     if(!authorization.startsWith("Bearer kaccess_") || authorization.length>512) return undefined;
     const identity=await oauth().authenticate(authorization.slice(7));
-    return identity&&scopeSchema.safeParse(identity.scope).success?{userId:identity.user_id,clientId:identity.client_id,canExecute:canExecuteMail(identity.scope),canDelete:identity.scope.split(" ").includes(DELETE_SCOPE),canReadMail:identity.scope.split(" ").includes(READ_SCOPE),canReadCalendar:identity.scope.split(" ").includes(CALENDAR_READ_SCOPE)}:undefined;
+    if(!identity||!scopeSchema.safeParse(identity.scope).success)return undefined;
+    const {data:sharing,error:sharingError}=await adminClient().from("ai_app_sharing").select("enabled").eq("user_id",identity.user_id).maybeSingle();
+    return {userId:identity.user_id,clientId:identity.client_id,canExecute:canExecuteMail(identity.scope),canDelete:identity.scope.split(" ").includes(DELETE_SCOPE),...appReadPermissions(identity.scope,sharingError?false:sharing?.enabled)};
   }
   const auth=await createClient(); const {data,error}=await auth.auth.getUser();
   return error||!data.user?undefined:{userId:data.user.id,clientId:undefined,canExecute:false,canDelete:false,canReadMail:true,canReadCalendar:true};
@@ -45,6 +47,7 @@ async function handle(request: Request) {
   const actions=mailActions(id,actor.clientId);
   const requireMail=()=>{if(!actor.canReadMail)throw new ToolError("Approve Gmail access on this Kanect connection first.");};
   const response=await handleMcpRequest(request,{
+    connectedApps:async()=>{const {data,error}=await adminClient().from("connections").select("service,status").eq("user_id",id);if(error)throw new ToolError("App status is unavailable.");return (data??[]).map(app=>({...app,ai_access:app.service==="gmail"?actor.canReadMail:app.service==="calendar"?actor.canReadCalendar:false}));},
     actions:{prepare:async input=>{
       requireMail();
       const pending=await actions.prepare(input);

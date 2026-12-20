@@ -1,4 +1,5 @@
 "use server";
+import { APPS_READ_SCOPE } from "@/lib/oauth/core";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -19,6 +20,7 @@ export async function decideConsent(form: FormData) {
       if(error) throw new Error("Request update failed");
       target=service.deny(request);
     } else if(form.get("decision")==="allow") {
+      if(request.scope.split(" ").includes(APPS_READ_SCOPE)){const {error}=await adminClient().from("ai_app_sharing").upsert({user_id:user.id,enabled:true,updated_at:new Date().toISOString()});if(error)throw new Error("App sharing setup unavailable");}
       target=await service.approve(id.data,user.id);
     }
   } catch { target="/connect-ai?error=expired"; }

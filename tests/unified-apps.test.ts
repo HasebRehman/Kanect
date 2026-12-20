@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import type {calendar_v3} from "googleapis/build/src/apis/calendar/v3.js";
-import {ALL_APP_SCOPE,CALENDAR_READ_SCOPE,READ_SCOPE,scopeSchema,oauthService,pkceChallenge} from "../src/lib/oauth/core.ts";
+import {ALL_APP_SCOPE,CALENDAR_READ_SCOPE,READ_SCOPE,scopeSchema,oauthService,pkceChallenge,appReadPermissions} from "../src/lib/oauth/core.ts";
 import {testDatabase,USER_A} from "./helpers/oauth-db.ts";
 import {calendarReader} from "../src/connectors/google/calendar.ts";
 import {handleMcpRequest,ToolError} from "../src/lib/mcp/server.ts";
@@ -15,6 +15,16 @@ test("one OAuth client and grant support Gmail and Calendar; old tokens never ga
   await db.exec(migration);await db.exec(migration);
   await db.exec("insert into audit_log values ('search_emails'),('permanent_delete_email'),('list_calendars'),('list_calendar_events'),('read_calendar_event')");
   await assert.rejects(db.exec("insert into audit_log values ('unknown_tool')"));
+  const sharingMigration=await readFile(new URL('../supabase/migrations/202612200010_ai_app_sharing.sql',import.meta.url),'utf8');
+  await db.exec(sharingMigration);await db.exec(sharingMigration);
+  await db.query("insert into ai_app_sharing(user_id,enabled) values($1,true),($2,false)",[USER_A,"22222222-2222-4222-8222-222222222222"]);
+  await db.exec("set role authenticated");
+  try{
+   await db.query("select set_config('request.jwt.claim.sub',$1,false)",[USER_A]);
+   const own=await db.query<{user_id:string;enabled:boolean}>("select * from ai_app_sharing");
+   assert.equal(own.rows.length,1);assert.equal(own.rows[0].user_id,USER_A);assert.equal(own.rows[0].enabled,true);
+   await assert.rejects(db.exec("update ai_app_sharing set enabled=true"));
+  }finally{await db.exec("reset role");}
   const oauth=oauthService(repo,"https://kanect.example");const client=await oauth.register({redirect_uris:["https://ai.example/callback"]});const verifier="a".repeat(64);
   async function connect(scope?:string){const r=await oauth.start({client_id:client.client_id,redirect_uri:client.redirect_uris[0],response_type:"code",code_challenge:pkceChallenge(verifier),code_challenge_method:"S256",resource:oauth.resource,...(scope?{scope}:{})});const code=new URL(await oauth.approve(r.id,USER_A)).searchParams.get("code")!;return oauth.token({grant_type:"authorization_code",client_id:client.client_id,code,code_verifier:verifier,redirect_uri:client.redirect_uris[0],resource:oauth.resource},"none");}
   const combined=await connect();assert.equal(combined.scope,ALL_APP_SCOPE);assert.equal((await oauth.authenticate(combined.access_token))?.scope,ALL_APP_SCOPE);
@@ -35,4 +45,18 @@ test("same MCP endpoint discovers and reads both apps, and Calendar works indepe
  const onlyCalendar={...deps,tools:async()=>{throw new ToolError("Gmail not connected");}};const list=await(await handleMcpRequest(request("tools/call",{name:"list_calendars",arguments:{}}),onlyCalendar)).json();assert.equal(JSON.parse(list.result.content[0].text).calendars[0].id,"primary");
  const denied={...deps,calendar:async()=>{throw new ToolError("Reauthorize this same Kanect connection with calendar:read");}};const noGrant=await(await handleMcpRequest(request("tools/call",{name:"list_calendars",arguments:{}}),denied)).json();assert.equal(noGrant.result.isError,true);assert.match(noGrant.result.content[0].text,/same Kanect connection/);
  assert.ok(audit.includes("list_calendar_events"));
+});
+test("stable gateway discovers newly connected apps on every call without changing its schema or granting writes",async()=>{
+ let connected=false;const audit:string[]=[];
+ const api={calendarList:{list:async()=>({data:{items:[{id:"primary",summary:"My schedule"}]}})}} as unknown as calendar_v3.Calendar;
+ const deps={connectedApps:async()=>[{service:"calendar",status:connected?"connected":"missing",ai_access:true}],calendar:async()=>{if(!connected)throw new ToolError("Connect Calendar in Kanect");return calendarReader(api);},tools:async()=>{throw new ToolError("Gmail unavailable");},audit:async(n:string)=>{audit.push(n);}};
+ async function call(operation:string,input:object){return(await handleMcpRequest(request("tools/call",{name:operation,arguments:input}),deps)).json();}
+ const before=await call("kanect_discover",{});assert.equal(JSON.parse(before.result.content[0].text).apps[0].status,"missing");
+ connected=true;
+ const after=await call("kanect_discover",{});const catalog=JSON.parse(after.result.content[0].text);assert.equal(catalog.apps[0].status,"connected");assert.ok(catalog.operations.some((op:{name:string})=>op.name==="list_calendars"));
+ const result=await call("kanect_read",{operation:"list_calendars",input:{}});assert.equal(JSON.parse(result.result.content[0].text).calendars[0].name,"My schedule");
+ const forbidden=await call("kanect_read",{operation:"execute_email_action",input:{}});assert.equal(forbidden.result.isError,true);assert.deepEqual(audit,["list_calendars"]);
+ assert.equal(appReadPermissions(READ_SCOPE).canReadCalendar,false);
+ assert.equal(appReadPermissions(READ_SCOPE,true).canReadCalendar,true);
+ assert.equal(appReadPermissions(READ_SCOPE,false).canReadCalendar,false);
 });
