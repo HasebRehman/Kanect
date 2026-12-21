@@ -1,3 +1,4 @@
+import { LinkedInCard } from "../../connectors/linkedin/card";
 import { CalendarCard } from "../../connectors/google/calendar-card";
 import Image from "next/image";
 import { WorkspaceHeader } from "../../components/workspace-header";
@@ -8,14 +9,14 @@ import { ArrowUpRight, CircleHelp, LayoutGrid, ShieldCheck, Sparkles } from "luc
 import { GmailCard, type GmailConnectionStatus } from "../../connectors/google/card";
 
 export type DashboardProps = {
-  calendarStatus?:GmailConnectionStatus; calendarDisconnectControl?:ReactNode;
+  linkedinStatus?:GmailConnectionStatus; calendarStatus?:GmailConnectionStatus; calendarDisconnectControl?:ReactNode;
   canPermanentDelete?:boolean; canManage?: boolean; email: string; firstName: string; initials: string;
   gmailStatus: GmailConnectionStatus; aiConnections: number | null; profileReady: boolean;
   notice?: { message: string; success: boolean };
   signOutControl: ReactNode; disconnectControl: ReactNode;
 };
-export function DashboardView({calendarStatus="missing",calendarDisconnectControl,canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
-  const connectedCount = Number(gmailStatus === "connected") + Number(calendarStatus === "connected");
+export function DashboardView({linkedinStatus="missing",calendarStatus="missing",calendarDisconnectControl,canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
+  const connectedCount = Number(gmailStatus === "connected") + Number(calendarStatus === "connected")+Number(linkedinStatus === "connected");
   return <div className="dashboard-app"><main className="dash-main">
     <WorkspaceHeader profile={{name:firstName,email,initials}} signOutControl={signOutControl}/>
     <section className="dash-welcome" aria-label="Welcome">
@@ -34,8 +35,8 @@ export function DashboardView({calendarStatus="missing",calendarDisconnectContro
       <div className="dash-summary-item"><span className="dash-summary-icon"><Sparkles size={20}/></span><div><strong>{aiConnections??"—"}</strong><span>AI connections</span></div></div>
       <div className="dash-summary-action"><a href="/connect-ai" className="dash-ai-link">{aiConnections?"Manage your AI":"Connect your AI"}<ArrowUpRight size={15}/></a></div>
     </section>
-    <section className="dash-app-section" aria-labelledby="apps-heading"><div className="dash-section-heading"><div><span className="dash-eyebrow">YOUR APPS</span><h2 id="apps-heading">A little more connected.</h2></div><span className="dash-app-count">2 available apps</span></div>
-      <div className="dash-app-grid"><GmailCard canPermanentDelete={canPermanentDelete} canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/><CalendarCard status={calendarStatus} disconnectControl={calendarDisconnectControl}/></div>
+    <section className="dash-app-section" aria-labelledby="apps-heading"><div className="dash-section-heading"><div><span className="dash-eyebrow">YOUR APPS</span><h2 id="apps-heading">A little more connected.</h2></div><span className="dash-app-count">3 available apps</span></div>
+      <div className="dash-app-grid"><LinkedInCard status={linkedinStatus}/><GmailCard canPermanentDelete={canPermanentDelete} canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/><CalendarCard status={calendarStatus} disconnectControl={calendarDisconnectControl}/></div>
     </section>
   </main></div>;
 }

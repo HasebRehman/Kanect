@@ -1,3 +1,4 @@
+import { linkedinService } from "@/connectors/linkedin/service";
 import {calendarActions} from "@/connectors/google/calendar-actions";
 import { calendar } from "googleapis/build/src/apis/calendar/index.js";
 import { calendarReader } from "@/connectors/google/calendar";
@@ -47,14 +48,16 @@ async function handle(request: Request) {
   const actions=mailActions(id,actor.clientId);
   const requireMail=()=>{if(!actor.canReadMail)throw new ToolError("Approve Gmail access on this Kanect connection first.");};
   const response=await handleMcpRequest(request,{
+    linkedin:actor.clientId?linkedinService(id,actor.clientId):undefined,
     calendarActions:calendarActions(id,actor.clientId),
     connectedApps:async()=>{
       const {data,error}=await adminClient().from("connections").select("service,status").eq("user_id",id);
       if(error)throw new ToolError("App status is unavailable.");
       const access = new Map([["gmail",actor.canReadMail],["calendar",actor.canReadCalendar]]);
-      return (data??[]).map(app=>({
+      const {data:linked}=await adminClient().from("linkedin_connections").select("expires_at").eq("user_id",id).maybeSingle();
+      return [...(linked?[{service:"linkedin",status:Date.parse(linked.expires_at)>Date.now()?"connected":"reconnect_needed",ai_access:!!actor.clientId&&Date.parse(linked.expires_at)>Date.now()}]:[]),...(data??[]).map(app=>({
         ...app, ai_access:app.status==="connected" && access.get(app.service)===true,
-      }));
+      }))];
     },
     actions:{prepare:async input=>{
       requireMail();
