@@ -1,9 +1,11 @@
+import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { encryptToken } from "@/lib/token-crypto";
 import { getAppOrigin } from "@/lib/supabase/env";
 export async function GET(request:Request){
+ await connection();
  const origin=getAppOrigin(),url=new URL(request.url);const jar=await cookies();const raw=jar.get("linkedin_state")?.value;jar.delete({name:"linkedin_state",path:"/api/connect/linkedin"});
  try{
  const{data:{user}}=await(await createClient()).auth.getUser();const saved=JSON.parse(raw??"null");const code=url.searchParams.get("code");
