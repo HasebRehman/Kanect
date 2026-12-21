@@ -1,15 +1,17 @@
+import {driveScope} from "./drive-core";
 import "server-only";
 import { adminClient } from "@/lib/supabase/admin";
 import { decryptToken, encryptToken } from "@/lib/token-crypto";
 import { googleClient } from "./client";
 
 // Only call with a server-verified hub user ID. Never accept a tool-supplied user ID.
-async function getGoogleServiceClient(userId: string, service: "gmail"|"calendar") {
-  const label=service==="calendar"?"Google Calendar":"Gmail";
+async function getGoogleServiceClient(userId: string, service: "gmail"|"calendar"|"drive") {
+  const label=service==="drive"?"Google Drive":service==="calendar"?"Google Calendar":"Gmail";
   const db = adminClient();
   const query = () => db.from("connections").select("*").eq("user_id", userId).eq("provider", "google").eq("service", service);
   const { data, error } = await query().single();
   if (error || !data) throw new Error(`Connect ${label} first.`);
+  if(service==="drive"&&!data.scopes.includes(driveScope))throw new Error("Reconnect Drive and approve full Drive access.");
   if (data.status !== "connected") throw new Error(`Reconnect ${label} to continue.`);
   const client = googleClient();
   client.setCredentials({ access_token: decryptToken(data.access_token_enc, userId), refresh_token: decryptToken(data.refresh_token_enc, userId), expiry_date: Date.parse(data.expires_at) });
@@ -37,3 +39,5 @@ async function getGoogleServiceClient(userId: string, service: "gmail"|"calendar
 
 export async function getGmailClient(userId:string){return getGoogleServiceClient(userId,"gmail");}
 export async function getCalendarClient(userId:string){return getGoogleServiceClient(userId,"calendar");}
+
+export async function getDriveClient(userId:string){return getGoogleServiceClient(userId,"drive");}

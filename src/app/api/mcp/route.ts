@@ -1,3 +1,8 @@
+import {queryDrive} from "@/connectors/google/drive-transfer";
+import {drive,driveReader} from "@/connectors/google/drive";
+import {driveActions} from "@/connectors/google/drive-actions";
+import {driveScope} from "@/connectors/google/drive-core";
+import {getDriveClient} from "@/connectors/google/tokens";
 import { linkedinService } from "@/connectors/linkedin/service";
 import {calendarActions} from "@/connectors/google/calendar-actions";
 import { calendar } from "googleapis/build/src/apis/calendar/index.js";
@@ -48,15 +53,21 @@ async function handle(request: Request) {
   const actions=mailActions(id,actor.clientId);
   const requireMail=()=>{if(!actor.canReadMail)throw new ToolError("Approve Gmail access on this Kanect connection first.");};
   const response=await handleMcpRequest(request,{
+    drive:actor.clientId?{
+      ...driveActions(id,actor.clientId),
+      query:input=>queryDrive(id,actor.clientId!,input),
+      list:async input=>driveReader(drive({version:"v3",auth:await getDriveClient(id)})).list(input),
+      read:async input=>driveReader(drive({version:"v3",auth:await getDriveClient(id)})).read(input),
+    }:undefined,
     linkedin:actor.clientId?linkedinService(id,actor.clientId):undefined,
     calendarActions:calendarActions(id,actor.clientId),
     connectedApps:async()=>{
-      const {data,error}=await adminClient().from("connections").select("service,status").eq("user_id",id);
+      const {data,error}=await adminClient().from("connections").select("service,status,scopes").eq("user_id",id);
       if(error)throw new ToolError("App status is unavailable.");
-      const access = new Map([["gmail",actor.canReadMail],["calendar",actor.canReadCalendar]]);
+      const access = new Map([["gmail",actor.canReadMail],["calendar",actor.canReadCalendar],["drive",!!actor.clientId]]);
       const {data:linked}=await adminClient().from("linkedin_connections").select("expires_at").eq("user_id",id).maybeSingle();
       return [...(linked?[{service:"linkedin",status:Date.parse(linked.expires_at)>Date.now()?"connected":"reconnect_needed",ai_access:!!actor.clientId&&Date.parse(linked.expires_at)>Date.now()}]:[]),...(data??[]).map(app=>({
-        ...app, ai_access:app.status==="connected" && access.get(app.service)===true,
+        ...app, ai_access:app.status==="connected" && access.get(app.service)===true && (app.service!=="drive"||app.scopes.includes(driveScope)),
       }))];
     },
     actions:{prepare:async input=>{

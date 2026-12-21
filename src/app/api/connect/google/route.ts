@@ -1,3 +1,4 @@
+import {driveScope} from "@/connectors/google/drive-core";
 import { safeSetupReturn } from "@/lib/oauth/login-return";
 import { connection } from "next/server";
 import { CodeChallengeMethod } from "google-auth-library";
@@ -14,7 +15,7 @@ import { calendarScopes } from "@/connectors/google/calendar-scopes";
 export async function GET(request: Request) {
   await connection();
   const origin = getAuthEnv().NEXT_PUBLIC_APP_URL;
-  const service = new URL(request.url).searchParams.get("service") === "calendar" ? "calendar" : "gmail";
+  const service = new URL(request.url).searchParams.get("service") === "drive" ? "drive" : new URL(request.url).searchParams.get("service") === "calendar" ? "calendar" : "gmail";
   const returnTo=safeSetupReturn(new URL(request.url).searchParams.get("return_to"));
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
     const pkce = await client.generateCodeVerifierAsync();
     const attempt = encryptToken(JSON.stringify({ state, verifier: pkce.codeVerifier, user: user.id, service, return_to: returnTo, manage: service==="gmail", permanent: service==="gmail" }), user.id);
     const response = googleConsentRedirect(client.generateAuthUrl({
-      access_type: "offline", prompt: "consent", scope: service==="calendar" ? [...calendarScopes] : [fullMailScope], state,
+      access_type: "offline", prompt: "consent", scope: service==="drive" ? [driveScope] : service==="calendar" ? [...calendarScopes] : [fullMailScope], state,
       code_challenge: pkce.codeChallenge, code_challenge_method: CodeChallengeMethod.S256,
     }), attempt, new URL(origin).protocol === "https:");
     return response;
