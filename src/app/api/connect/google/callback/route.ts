@@ -1,3 +1,4 @@
+import {workspaceScopes} from "@/connectors/google/workspace-core";
 import {driveScope} from "@/connectors/google/drive-core";
 import {drive} from "googleapis/build/src/apis/drive/index.js";
 import { safeSetupReturn } from "@/lib/oauth/login-return";
@@ -14,7 +15,7 @@ import { manageScope, fullMailScope } from "@/connectors/google/mail-actions-cor
 import { hasCalendarAccess } from "@/connectors/google/calendar-scopes";
 import { calendar } from "googleapis/build/src/apis/calendar/index.js";
 
-const attemptSchema = z.object({ state: z.string().length(64), verifier: z.string().min(32), user: z.uuid(), service:z.enum(["gmail","calendar","drive"]).default("gmail"), manage: z.boolean().default(false), permanent:z.boolean().default(false), return_to: z.string().refine(value=>!!safeSetupReturn(value)).optional() });
+const attemptSchema = z.object({ state: z.string().length(64), verifier: z.string().min(32), user: z.uuid(), service:z.enum(["gmail","calendar","drive","tasks","contacts"]).default("gmail"), manage: z.boolean().default(false), permanent:z.boolean().default(false), return_to: z.string().refine(value=>!!safeSetupReturn(value)).optional() });
 export async function GET(request: Request) {
   await connection();
   const origin = getAuthEnv().NEXT_PUBLIC_APP_URL;
@@ -46,7 +47,7 @@ export async function GET(request: Request) {
     const client = googleClient();
     const { tokens } = await client.getToken({ code, codeVerifier: saved.verifier });
     const scopes = (tokens.scope ?? "").split(" ");
-    const allowed = saved.service==="drive" ? scopes.includes(driveScope) : saved.service==="calendar" ? hasCalendarAccess(scopes) : saved.permanent ? scopes.includes(fullMailScope) : saved.manage ? scopes.includes(manageScope)||scopes.includes(fullMailScope) : scopes.includes(gmailScope) || scopes.includes(manageScope)||scopes.includes(fullMailScope);
+    const allowed = saved.service==="tasks"||saved.service==="contacts"?scopes.includes(workspaceScopes[saved.service]):saved.service==="drive" ? scopes.includes(driveScope) : saved.service==="calendar" ? hasCalendarAccess(scopes) : saved.permanent ? scopes.includes(fullMailScope) : saved.manage ? scopes.includes(manageScope)||scopes.includes(fullMailScope) : scopes.includes(gmailScope) || scopes.includes(manageScope)||scopes.includes(fullMailScope);
     if (!allowed || !tokens.access_token || !tokens.refresh_token) return finish("permission");
     if(saved.service==="calendar") {
       client.setCredentials(tokens);

@@ -1,0 +1,13 @@
+begin;
+create table public.zoom_connections(user_id uuid primary key references auth.users(id) on delete cascade,zoom_user_id text not null,email text not null,access_enc text not null,refresh_enc text not null,scopes text[] not null,expires_at timestamptz not null,refresh_until timestamptz,generation uuid not null default gen_random_uuid(),status text not null default 'connected' check(status in ('connected','reconnect_needed')),created_at timestamptz not null default now());
+alter table public.zoom_connections enable row level security;
+revoke all on public.zoom_connections from anon,authenticated;
+grant select(user_id,email,status,expires_at) on public.zoom_connections to authenticated;
+create policy zoom_own_metadata on public.zoom_connections for select to authenticated using((select auth.uid())=user_id);
+grant all on public.zoom_connections to service_role;
+create table public.zoom_actions(id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id) on delete cascade,client_id text not null references public.mcp_clients(client_id) on delete cascade,request_id uuid not null,payload text not null,result_enc text,status text not null default 'pending' check(status in ('pending','executing','completed','unknown')),expires_at timestamptz not null default now()+interval '15 minutes',unique(user_id,client_id,request_id));
+alter table public.zoom_actions enable row level security;
+revoke all on public.zoom_actions from anon,authenticated;
+grant all on public.zoom_actions to service_role;
+create unique index zoom_one_active_write on public.zoom_actions(user_id) where status='executing';
+commit;

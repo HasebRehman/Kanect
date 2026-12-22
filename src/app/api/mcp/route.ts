@@ -1,3 +1,5 @@
+import {zoomService} from "@/connectors/zoom/service";
+import {workspaceService} from "@/connectors/google/workspace-service";
 import {queryDrive} from "@/connectors/google/drive-transfer";
 import {drive,driveReader} from "@/connectors/google/drive";
 import {driveActions} from "@/connectors/google/drive-actions";
@@ -53,6 +55,8 @@ async function handle(request: Request) {
   const actions=mailActions(id,actor.clientId);
   const requireMail=()=>{if(!actor.canReadMail)throw new ToolError("Approve Gmail access on this Kanect connection first.");};
   const response=await handleMcpRequest(request,{
+    zoom:actor.clientId?zoomService(id,actor.clientId):undefined,
+    workspace:actor.clientId?workspaceService(id,actor.clientId):undefined,
     drive:actor.clientId?{
       ...driveActions(id,actor.clientId),
       query:input=>queryDrive(id,actor.clientId!,input),
@@ -64,9 +68,10 @@ async function handle(request: Request) {
     connectedApps:async()=>{
       const {data,error}=await adminClient().from("connections").select("service,status,scopes").eq("user_id",id);
       if(error)throw new ToolError("App status is unavailable.");
-      const access = new Map([["gmail",actor.canReadMail],["calendar",actor.canReadCalendar],["drive",!!actor.clientId]]);
+      const access = new Map([["gmail",actor.canReadMail],["calendar",actor.canReadCalendar],["drive",!!actor.clientId],["tasks",!!actor.clientId],["contacts",!!actor.clientId]]);
       const {data:linked}=await adminClient().from("linkedin_connections").select("expires_at").eq("user_id",id).maybeSingle();
-      return [...(linked?[{service:"linkedin",status:Date.parse(linked.expires_at)>Date.now()?"connected":"reconnect_needed",ai_access:!!actor.clientId&&Date.parse(linked.expires_at)>Date.now()}]:[]),...(data??[]).map(app=>({
+      const{data:zoom}=await adminClient().from("zoom_connections").select("status").eq("user_id",id).maybeSingle();
+      return [...(zoom?[{service:"zoom",status:zoom.status,ai_access:!!actor.clientId&&zoom.status==="connected"}]:[]),...(data??[]).filter(a=>a.service==="drive").flatMap(a=>["docs","sheets"].map(service=>({service,status:a.status,ai_access:!!actor.clientId&&a.status==="connected"&&a.scopes.includes(driveScope)}))),...(linked?[{service:"linkedin",status:Date.parse(linked.expires_at)>Date.now()?"connected":"reconnect_needed",ai_access:!!actor.clientId&&Date.parse(linked.expires_at)>Date.now()}]:[]),...(data??[]).map(app=>({
         ...app, ai_access:app.status==="connected" && access.get(app.service)===true && (app.service!=="drive"||app.scopes.includes(driveScope)),
       }))];
     },

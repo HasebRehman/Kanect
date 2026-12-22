@@ -5,7 +5,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { googleClient } from "./client";
 import { decryptToken } from "@/lib/token-crypto";
 
-async function disconnectService(service:"gmail"|"calendar"|"drive") {
+async function disconnectService(service:"gmail"|"calendar"|"drive"|"tasks"|"contacts") {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
@@ -38,3 +38,6 @@ export async function disconnectGmail(){return disconnectService("gmail");}
 export async function disconnectCalendar(){return disconnectService("calendar");}
 
 export async function disconnectDrive(){return disconnectService("drive");}
+
+export async function disconnectTasks(){return disconnectService("tasks");}
+export async function disconnectContacts(){return disconnectService("contacts");}

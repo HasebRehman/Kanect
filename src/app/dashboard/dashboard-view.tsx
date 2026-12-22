@@ -1,3 +1,5 @@
+import {ZoomCard} from "../../connectors/zoom/card";
+import {WorkspaceCard} from "../../connectors/google/workspace-card";
 import {DriveCard} from "../../connectors/google/drive-card";
 import { LinkedInCard } from "../../connectors/linkedin/card";
 import { CalendarCard } from "../../connectors/google/calendar-card";
@@ -10,14 +12,14 @@ import { ArrowUpRight, CircleHelp, LayoutGrid, ShieldCheck, Sparkles } from "luc
 import { GmailCard, type GmailConnectionStatus } from "../../connectors/google/card";
 
 export type DashboardProps = {
-  driveStatus?:GmailConnectionStatus; linkedinStatus?:GmailConnectionStatus; calendarStatus?:GmailConnectionStatus; calendarDisconnectControl?:ReactNode;
+  zoomStatus?:GmailConnectionStatus;tasksStatus?:GmailConnectionStatus;contactsStatus?:GmailConnectionStatus;driveStatus?:GmailConnectionStatus; linkedinStatus?:GmailConnectionStatus; calendarStatus?:GmailConnectionStatus; calendarDisconnectControl?:ReactNode;
   canPermanentDelete?:boolean; canManage?: boolean; email: string; firstName: string; initials: string;
   gmailStatus: GmailConnectionStatus; aiConnections: number | null; profileReady: boolean;
   notice?: { message: string; success: boolean };
   signOutControl: ReactNode; disconnectControl: ReactNode;
 };
-export function DashboardView({driveStatus="missing",linkedinStatus="missing",calendarStatus="missing",calendarDisconnectControl,canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
-  const connectedCount = Number(gmailStatus === "connected") + Number(calendarStatus === "connected")+Number(linkedinStatus === "connected")+Number(driveStatus === "connected");
+export function DashboardView({zoomStatus="missing",tasksStatus="missing",contactsStatus="missing",driveStatus="missing",linkedinStatus="missing",calendarStatus="missing",calendarDisconnectControl,canPermanentDelete=false,canManage=false,email,firstName,initials,gmailStatus,aiConnections,profileReady,notice,signOutControl,disconnectControl}: DashboardProps) {
+  const connectedCount = Number(gmailStatus === "connected") + Number(calendarStatus === "connected")+Number(linkedinStatus === "connected")+3*Number(driveStatus === "connected")+Number(tasksStatus==="connected")+Number(contactsStatus==="connected")+Number(zoomStatus==="connected");
   return <div className="dashboard-app"><main className="dash-main">
     <WorkspaceHeader profile={{name:firstName,email,initials}} signOutControl={signOutControl}/>
     <section className="dash-welcome" aria-label="Welcome">
@@ -36,8 +38,8 @@ export function DashboardView({driveStatus="missing",linkedinStatus="missing",ca
       <div className="dash-summary-item"><span className="dash-summary-icon"><Sparkles size={20}/></span><div><strong>{aiConnections??"—"}</strong><span>AI connections</span></div></div>
       <div className="dash-summary-action"><a href="/connect-ai" className="dash-ai-link">{aiConnections?"Manage your AI":"Connect your AI"}<ArrowUpRight size={15}/></a></div>
     </section>
-    <section className="dash-app-section" aria-labelledby="apps-heading"><div className="dash-section-heading"><div><span className="dash-eyebrow">YOUR APPS</span><h2 id="apps-heading">A little more connected.</h2></div><span className="dash-app-count">4 available apps</span></div>
-      <div className="dash-app-grid"><LinkedInCard status={linkedinStatus}/><DriveCard status={driveStatus}/><GmailCard canPermanentDelete={canPermanentDelete} canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/><CalendarCard status={calendarStatus} disconnectControl={calendarDisconnectControl}/></div>
+    <section className="dash-app-section" aria-labelledby="apps-heading"><div className="dash-section-heading"><div><span className="dash-eyebrow">YOUR APPS</span><h2 id="apps-heading">A little more connected.</h2></div><span className="dash-app-count">9 available apps</span></div>
+      <div className="dash-app-grid"><LinkedInCard status={linkedinStatus}/><ZoomCard status={zoomStatus}/><DriveCard status={driveStatus}/><WorkspaceCard service="docs" status={driveStatus}/><WorkspaceCard service="sheets" status={driveStatus}/><WorkspaceCard service="tasks" status={tasksStatus}/><WorkspaceCard service="contacts" status={contactsStatus}/><GmailCard canPermanentDelete={canPermanentDelete} canManage={canManage} status={gmailStatus} disconnectControl={disconnectControl}/><CalendarCard status={calendarStatus} disconnectControl={calendarDisconnectControl}/></div>
     </section>
   </main></div>;
 }
